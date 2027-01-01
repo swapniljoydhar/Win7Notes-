@@ -212,7 +212,12 @@ namespace Win7Note
                     string label, url;
                     if (TryLink(raw, i + 1, out label, out url, out labelEnd, out urlEnd))
                     {
-                        sb.Append(Token(tokens, "<span class=\"image-alt\">[image: " + HtmlEncode(label) + "]</span>"));
+                        string safeUrl = SafeUrl(url);
+                        if (safeUrl == null && IsSafeRelativePath(url)) safeUrl = url.Trim();
+                        if (safeUrl != null)
+                            sb.Append(Token(tokens, "<img src=\"" + HtmlEncode(safeUrl) + "\" alt=\"" + HtmlEncode(label) + "\">"));
+                        else
+                            sb.Append(Token(tokens, "<span class=\"image-alt\">[image: " + HtmlEncode(label) + "]</span>"));
                         i = urlEnd;
                         continue;
                     }
@@ -303,6 +308,20 @@ namespace Win7Note
             labelEnd = closeLabel;
             urlEnd = closeUrl + 1;
             return true;
+        }
+
+        // Local attachment paths ("attachments/x.png", "../img/y.jpg") are safe to
+        // emit as <img src> in exported HTML; anything scheme-like is not.
+        public static bool IsSafeRelativePath(string url)
+        {
+            if (string.IsNullOrWhiteSpace(url)) return false;
+            string trimmed = url.Trim();
+            if (trimmed.Length > 2048 || trimmed.StartsWith("//")) return false;
+            foreach (char c in trimmed)
+                if (char.IsControl(c) || char.IsWhiteSpace(c)) return false;
+            int colon = trimmed.IndexOf(':');
+            int slash = trimmed.IndexOf('/');
+            return colon < 0 || (slash >= 0 && slash < colon);
         }
 
         public static string SafeUrl(string url)

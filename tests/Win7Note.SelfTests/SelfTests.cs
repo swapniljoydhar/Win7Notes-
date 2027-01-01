@@ -61,7 +61,8 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("ICS import: Google Calendar export to local routines", TestIcsImport),
                 new KeyValuePair<string, Action>("ICS import hardening: VTIMEZONE, splits, BYSETPOS, quirks", TestIcsImportHardening),
                 new KeyValuePair<string, Action>("Desktop sticky notes store round trip", TestStickyNotes),
-                new KeyValuePair<string, Action>("Modern neutral theme palettes", TestModernTheme)
+                new KeyValuePair<string, Action>("Modern neutral theme palettes", TestModernTheme),
+                new KeyValuePair<string, Action>("Image attachments: save, reference, resolve", TestImageAttachments)
             };
             bool passed = true;
             foreach (KeyValuePair<string, Action> test in tests)
@@ -1429,6 +1430,55 @@ namespace Win7Note
             }
             Assert(ModernMenuRenderer.Create(light) != null, "modern menu renderer must be creatable");
             Assert(ModernMenuRenderer.Create(dark) != null, "modern menu renderer must be creatable for dark too");
+        }
+
+
+        static void TestImageAttachments()
+        {
+            string root = TempDirectory("images");
+            try
+            {
+                string notesDir = Path.Combine(root, "notes");
+                string srcDir = Path.Combine(root, "src");
+                Directory.CreateDirectory(notesDir);
+                Directory.CreateDirectory(srcDir);
+                string src = Path.Combine(srcDir, "My Screenshot!.PNG");
+                File.WriteAllBytes(src, new byte[] { 1, 2, 3, 4 });
+
+                Assert(ImageAttachments.IsImageFile(src), "png must be recognised as image");
+                Assert(!ImageAttachments.IsImageFile(Path.Combine(srcDir, "chapter.md")), "markdown must not be an image");
+                Assert(ImageAttachments.AltTextFor(src) == "My Screenshot", "alt text wrong: " + ImageAttachments.AltTextFor(src));
+
+                var stamp = new DateTime(2027, 1, 2, 3, 4, 5);
+                string dest = ImageAttachments.SaveImageFile(src, root, stamp);
+                Assert(File.Exists(dest), "copied image must exist in attachments");
+                Assert(Path.GetFileName(dest) == "20270102-030405-My-Screenshot.png", "attachment naming wrong: " + Path.GetFileName(dest));
+
+                string dest2 = ImageAttachments.SaveImageFile(src, root, stamp);
+                Assert(dest2 != dest && File.Exists(dest2), "same-second collision must uniquify");
+
+                string md = ImageAttachments.MarkdownFor(dest, notesDir, "My Screenshot");
+                Assert(md == "![My Screenshot](../attachments/20270102-030405-My-Screenshot.png)", "markdown reference wrong: " + md);
+
+                string resolved = ImageAttachments.ResolveImagePath("../attachments/20270102-030405-My-Screenshot.png", notesDir);
+                Assert(resolved == Path.GetFullPath(dest), "resolve round trip wrong: " + resolved);
+                Assert(ImageAttachments.ResolveImagePath("https://example.com/x.png", notesDir) == null, "remote images must not resolve locally");
+                Assert(ImageAttachments.ResolveImagePath("javascript:alert(1)", notesDir) == null, "scheme-ish targets must not resolve");
+
+                using (var bmp = new Bitmap(4, 4))
+                {
+                    string png = ImageAttachments.SaveImage(bmp, root, stamp);
+                    Assert(File.Exists(png) && png.EndsWith(".png"), "clipboard image must save as png");
+                }
+
+                Assert(SafeMarkdown.IsSafeRelativePath("attachments/a.png"), "relative attachment path must be safe");
+                Assert(!SafeMarkdown.IsSafeRelativePath("javascript:alert(1)"), "javascript: must be unsafe");
+                Assert(!SafeMarkdown.IsSafeRelativePath("//evil.example/x.png"), "protocol-relative must be unsafe");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
         }
 
     }

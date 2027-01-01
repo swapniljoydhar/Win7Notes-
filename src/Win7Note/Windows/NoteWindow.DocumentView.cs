@@ -21,6 +21,7 @@ namespace Win7Note
         bool docSync;
         readonly List<int> docMap = new List<int>();
         readonly Dictionary<int, int> headingDocPos = new Dictionary<int, int>();
+        readonly Dictionary<int, string> docImagePaths = new Dictionary<int, string>();
         readonly Dictionary<string, Font> docFonts = new Dictionary<string, Font>();
         int fadeParaStart = -1;
         int fadeParaEnd = -1;
@@ -105,6 +106,7 @@ namespace Win7Note
                 Font = DocFont("Georgia", 11.5f, FontStyle.Regular)
             };
             docView.SelectionChanged += DocViewSelectionChanged;
+            docView.MouseDoubleClick += DocViewMouseDoubleClick;
             documentHost.Controls.Add(docView);
         }
 
@@ -399,9 +401,13 @@ namespace Win7Note
                         {
                             flushPlain();
                             string alt = s.Substring(i + 2, closeLabel - i - 2);
-                            string shown = "[image: " + alt + "]";
-                            DocAppend(shown, SrcRepeat(src[i], shown.Length),
-                                DocVariant(baseFont, FontStyle.Italic), palette.Muted, Color.Empty, false, align, indent, 0, 0);
+                            string target = s.Substring(closeLabel + 2, closeUrl - closeLabel - 2).Trim();
+                            if (!DocAppendImage(target, src[i]))
+                            {
+                                string shown = "[image: " + alt + "]";
+                                DocAppend(shown, SrcRepeat(src[i], shown.Length),
+                                    DocVariant(baseFont, FontStyle.Italic), palette.Muted, Color.Empty, false, align, indent, 0, 0);
+                            }
                             i = closeUrl + 1;
                             continue;
                         }
@@ -519,6 +525,7 @@ namespace Win7Note
                 string text = editor.Text ?? "";
                 docMap.Clear();
                 headingDocPos.Clear();
+                docImagePaths.Clear();
                 docView.Clear();
 
                 var entryByStart = new Dictionary<int, int>();

@@ -132,6 +132,7 @@ namespace Win7Note
             Add("Ctrl+Alt+S", "New desktop sticky note");
             Add("Ctrl+Alt+C", "Copy chapter for Webnovel (Inkstone)");
             Add("Ctrl+Alt+P", "Copy chapter for Patreon (early access)");
+            Add("Ctrl+Shift+I", "Insert image at cursor (or paste / drag-drop images)");
         }
 
         void Add(string gesture, string action)

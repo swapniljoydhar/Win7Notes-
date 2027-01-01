@@ -1,0 +1,173 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Windows.Forms;
+
+namespace Win7Note
+{
+    // Images mid-writing: Insert image... (picker, Ctrl+Shift+I), Ctrl+V paste
+    // of a clipboard image, and drag-and-drop of image files onto the editor.
+    // The picture is filed under <notes>\attachments and the note carries a
+    // standard Markdown reference; the reading view (F9) renders it inline.
+    public sealed partial class NoteWindow
+    {
+        string CurrentNoteDirectory()
+        {
+            if (current != null && !string.IsNullOrEmpty(current.FilePath))
+            {
+                string dir = Path.GetDirectoryName(current.FilePath);
+                if (!string.IsNullOrEmpty(dir)) return dir;
+            }
+            return settings.NotesFolder;
+        }
+
+        void EditorKeyDown(object sender, KeyEventArgs e)
+        {
+            if (documentViewOn) return;
+            if (e.Control && e.KeyCode == Keys.V && Clipboard.ContainsImage())
+            {
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                InsertClipboardImage();
+            }
+        }
+
+        void InsertClipboardImage()
+        {
+            try
+            {
+                using (Image image = Clipboard.GetImage())
+                {
+                    if (image == null) return;
+                    string dest = ImageAttachments.SaveImage(image, settings.NotesFolder, DateTime.Now);
+                    InsertImageMarkdown(dest, "Pasted image");
+                }
+            }
+            catch (Exception ex) { ShowStatusMessage("Could not insert the pasted image: " + ex.Message); }
+        }
+
+        void InsertImageFromPicker()
+        {
+            using (var dialog = new OpenFileDialog())
+            {
+                dialog.Title = "Insert image into note";
+                dialog.Filter = "Images (*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp|All files (*.*)|*.*";
+                dialog.Multiselect = true;
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                foreach (string file in dialog.FileNames) InsertImageFile(file);
+            }
+            if (!documentViewOn) editor.Focus();
+        }
+
+        bool InsertImageFile(string sourcePath)
+        {
+            try
+            {
+                string dest = ImageAttachments.SaveImageFile(sourcePath, settings.NotesFolder, DateTime.Now);
+                InsertImageMarkdown(dest, ImageAttachments.AltTextFor(sourcePath));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                ShowStatusMessage("Could not insert image: " + ex.Message);
+                return false;
+            }
+        }
+
+        void InsertImageMarkdown(string destPath, string alt)
+        {
+            string markdown = ImageAttachments.MarkdownFor(destPath, CurrentNoteDirectory(), alt);
+            string text = editor.Text ?? "";
+            int start = editor.SelectionStart;
+            string insertion = (start > 0 && text[start - 1] != '\n' ? "\n" : "") + markdown + "\n\n";
+            editor.SelectedText = insertion;
+            if (documentViewOn) RenderDocumentView();
+        }
+
+        void HandleFileDrop(string[] paths)
+        {
+            if (TryInsertDroppedImages(paths)) return;
+            bool allImages = paths.Length > 0;
+            foreach (string p in paths)
+                if (!ImageAttachments.IsImageFile(p)) { allImages = false; break; }
+            // A pure-image drop that missed the editor is ignored rather than
+            // opened as a text note (that would just be binary garbage).
+            if (!allImages) OpenDroppedFiles(paths);
+        }
+
+        bool TryInsertDroppedImages(string[] paths)
+        {
+            if (documentViewOn || editor == null || !editor.Visible || paths == null || paths.Length == 0) return false;
+            foreach (string p in paths)
+                if (!ImageAttachments.IsImageFile(p)) return false;
+            Point client = editor.PointToClient(Cursor.Position);
+            if (!editor.ClientRectangle.Contains(client)) return false;
+            editor.Focus();
+            editor.SelectionStart = editor.GetCharIndexFromPosition(client);
+            editor.SelectionLength = 0;
+            foreach (string p in paths) InsertImageFile(p);
+            return true;
+        }
+
+        // Document view: appends the actual picture (scaled to the reading
+        // width) and remembers where it landed so double-click can open it.
+        bool DocAppendImage(string target, int srcIndex)
+        {
+            string fullPath = ImageAttachments.ResolveImagePath(target, CurrentNoteDirectory());
+            if (fullPath == null || !File.Exists(fullPath)) return false;
+            try
+            {
+                using (var source = new Bitmap(fullPath))
+                {
+                    int maxWidth = Math.Max(160, (docView.ClientSize.Width > 0 ? docView.ClientSize.Width : 900) - 90);
+                    Image image = source;
+                    bool scaled = false;
+                    if (source.Width > maxWidth)
+                    {
+                        int height = Math.Max(1, (int)Math.Round(source.Height * (double)maxWidth / source.Width));
+                        var resized = new Bitmap(maxWidth, height, PixelFormat.Format32bppArgb);
+                        using (Graphics g = Graphics.FromImage(resized))
+                        {
+                            g.InterpolationMode = InterpolationMode.HighQualityBilinear;
+                            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                            g.DrawImage(source, new Rectangle(0, 0, maxWidth, height));
+                        }
+                        image = resized;
+                        scaled = true;
+                    }
+                    try
+                    {
+                        int at = docView.TextLength;
+                        docView.SelectionStart = at;
+                        docView.Selection.Length = 0;
+                        docView.SelectionImage = image;
+                        docImagePaths[at] = fullPath;
+                        int added = docView.TextLength - at;
+                        for (int k = 0; k < added; k++) docMap.Add(srcIndex);
+                        return true;
+                    }
+                    finally { if (scaled) image.Dispose(); }
+                }
+            }
+            catch { return false; }
+        }
+
+        void DocViewMouseDoubleClick(object sender, MouseEventArgs e)
+        {
+            if (docImagePaths.Count == 0) return;
+            int index = docView.GetCharIndexFromPosition(e.Location);
+            string path = null;
+            foreach (KeyValuePair<int, string> pair in docImagePaths)
+            {
+                if (index == pair.Key) { path = pair.Value; break; }
+            }
+            if (path == null || !File.Exists(path)) return;
+            try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
+            catch { }
+        }
+    }
+}

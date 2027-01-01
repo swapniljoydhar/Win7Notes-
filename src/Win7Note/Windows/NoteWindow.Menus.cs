@@ -58,6 +58,7 @@ namespace Win7Note
             edit.DropDownItems.Add(Item("Cu&t", Keys.Control | Keys.X, delegate { editor.Cut(); }));
             edit.DropDownItems.Add(Item("&Copy", Keys.Control | Keys.C, delegate { editor.Copy(); }));
             edit.DropDownItems.Add(Item("&Paste", Keys.Control | Keys.V, delegate { editor.Paste(); }));
+            edit.DropDownItems.Add(Item("Insert &image\u2026", Keys.Control | Keys.Shift | Keys.I, delegate { InsertImageFromPicker(); }));
             edit.DropDownItems.Add(Item("Select &all", Keys.Control | Keys.A, delegate { editor.SelectAll(); }));
             edit.DropDownItems.Add(new ToolStripSeparator());
             edit.DropDownItems.Add(Item("&Find...", Keys.Control | Keys.F, delegate { ShowFind(false); }));
@@ -438,7 +439,7 @@ namespace Win7Note
         static string VersionText()
         {
             var version = typeof(NoteWindow).Assembly.GetName().Version;
-            return version == null ? "2.15.0" : version.ToString();
+            return version == null ? "2.16.0" : version.ToString();
         }
     }
 }
