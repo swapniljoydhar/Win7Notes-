@@ -41,8 +41,11 @@ namespace Win7Note
 
         static DateTime StartOf(RoutineItem item, DateTime date)
         {
-            int minutes = item.IsAllDay ? AllDayMinutes : item.Minutes;
-            return date.Date.AddMinutes(Math.Max(0, minutes));
+            // Clamp to a sane time-of-day: a corrupt/hand-edited item must not be
+            // able to push AddMinutes past DateTime.MaxValue and throw.
+            int minutes = Math.Max(0, Math.Min(1439, item.IsAllDay ? AllDayMinutes : item.Minutes));
+            DateTime day = date.Date;
+            return day > DateTime.MaxValue.AddMinutes(-minutes) ? DateTime.MaxValue : day.AddMinutes(minutes);
         }
 
         static bool RawOccurs(RoutineItem item, DateTime date)
@@ -101,28 +104,37 @@ namespace Win7Note
         {
             var result = new List<DateTime>();
             if (item == null) return result;
+            // Clamp absurd ranges (corrupt items, far-future queries): materialize
+            // at most ~10 years of days, and never walk past DateTime bounds.
+            DateTime from = fromDate.Date;
+            DateTime to = toDate.Date;
+            if (to < from) return result;
+            DateTime maxTo = from > DateTime.MaxValue.AddDays(-3661) ? DateTime.MaxValue.Date : from.AddDays(3660);
+            if (to > maxTo) to = maxTo;
             if (!item.UseInkstoneTime)
             {
-                DateTime day = fromDate.Date;
-                DateTime last = toDate.Date;
-                while (day <= last)
+                DateTime day = from;
+                while (true)
                 {
                     if (RawOccurs(item, day)) result.Add(StartOf(item, day));
+                    if (day >= to) break;
                     day = day.AddDays(1);
                 }
                 return result;
             }
             // Inkstone-time: walk GMT+8 dates around the local range and keep
             // the occurrences whose converted local time falls inside it.
-            DateTime inkDay = fromDate.Date.AddDays(-2);
-            DateTime inkLast = toDate.Date.AddDays(2);
-            while (inkDay <= inkLast)
+            DateTime inkDay = from > DateTime.MinValue.AddDays(2) ? from.AddDays(-2) : from;
+            DateTime inkLast = to < DateTime.MaxValue.AddDays(-2) ? to.AddDays(2) : to;
+            if (inkLast < inkDay) inkLast = inkDay;
+            while (true)
             {
                 if (RawOccurs(item, inkDay))
                 {
                     DateTime local = ToLocalOccurrence(item, StartOf(item, inkDay));
-                    if (local.Date >= fromDate.Date && local.Date <= toDate.Date) result.Add(local);
+                    if (local.Date >= from && local.Date <= to) result.Add(local);
                 }
+                if (inkDay >= inkLast) break;
                 inkDay = inkDay.AddDays(1);
             }
             result.Sort();

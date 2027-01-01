@@ -63,7 +63,8 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("Desktop sticky notes store round trip", TestStickyNotes),
                 new KeyValuePair<string, Action>("Modern neutral theme palettes", TestModernTheme),
                 new KeyValuePair<string, Action>("Image attachments: save, reference, resolve", TestImageAttachments),
-                new KeyValuePair<string, Action>("Markdown link-at-caret parsing", TestMarkdownLinks)
+                new KeyValuePair<string, Action>("Markdown link-at-caret parsing", TestMarkdownLinks),
+                new KeyValuePair<string, Action>("Hostile inputs: XSS, traversal, floods, bad dates", TestHostileInputs)
             };
             bool passed = true;
             foreach (KeyValuePair<string, Action> test in tests)
@@ -1495,6 +1496,69 @@ namespace Win7Note
             string titled = "![a](attachments/b.png \"Title\")";
             Assert(MarkdownLinks.TryParseAt(titled, 3, out target, out isImage) && target == "attachments/b.png", "titled image target wrong: " + target);
             Assert(MarkdownLinks.IsNoteFile("chapter.md") && !MarkdownLinks.IsNoteFile("pic.png"), "note-file check wrong");
+        }
+
+
+        static void TestHostileInputs()
+        {
+            // --- Markdown rendering: attribute breakout and scheme smuggling ---
+            string html = SafeMarkdown.ToHtml("![x](a.png\"onerror=\"alert(1))", "t");
+            Assert(!html.Contains("\"onerror=\""), "img src quote-breakout must be encoded: " + html);
+            Assert(!SafeMarkdown.ToHtml("![x](data:text/html;base64,PHNjcmlwdD4=)", "t").Contains("<img"), "data: images must not emit <img>");
+            Assert(!SafeMarkdown.ToHtml("[x](javascript:alert(1))", "t").Contains("href=\"javascript:"), "javascript: links must be stripped");
+            Assert(SafeMarkdown.ToHtml("![x](attachments/a.png)", "t").Contains("<img src=\"attachments/a.png\""), "local attachment must emit <img>");
+
+            // --- Path safety: traversal and reserved names ---
+            Assert(Snapshots.SanitizeTitle("../../evil") == "Chapter", "traversal title must collapse to Chapter");
+            Assert(Snapshots.SanitizeTitle("..") == "Chapter", "dotdot title must collapse");
+            Assert(PathSafety.SafeFileName("CON.txt") == null, "reserved device name must be rejected");
+            Assert(PathSafety.SafeFileName("a/b") == null, "separator in name must be rejected");
+            Assert(!PathSafety.IsWithin(@"C:\notes", @"C:\notes\..\windows\evil.md", false), "escape via .. must be outside");
+            Assert(PathSafety.IsWithin(@"C:\notes", @"C:\notes\sub\a.md", false), "inside path must be within");
+
+            // --- Image path resolution: schemes never resolve to local files ---
+            Assert(ImageAttachments.ResolveImagePath("data:image/png;base64,AAAA", @"C:\notes") == null, "data: URI must not resolve");
+            Assert(ImageAttachments.ResolveImagePath("https://example.com/a.png", @"C:\notes") == null, "https must not resolve locally");
+
+            // --- Link-at-caret on a pathological line must stay fast (windowed scan) ---
+            var sb = new StringBuilder();
+            sb.Append('!', 30000);
+            sb.Append('[', 30000);
+            string hostile = sb.ToString();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            string target;
+            bool isImage;
+            bool found = MarkdownLinks.TryParseAt(hostile, 45000, out target, out isImage);
+            watch.Stop();
+            Assert(!found, "bracket flood must not parse as a link");
+            Assert(watch.ElapsedMilliseconds < 2000, "link scan must stay fast on hostile lines: " + watch.ElapsedMilliseconds + "ms");
+
+            // --- RoutineSchedule: absurd ranges clamp instead of flooding ---
+            var daily = new RoutineItem { Title = "d", Kind = "daily", Minutes = 600, Enabled = true };
+            List<DateTime> many = RoutineSchedule.OccurrencesBetween(daily, new DateTime(2027, 1, 1), DateTime.MaxValue);
+            Assert(many.Count == 3661, "occurrences must clamp to ~10 years, got " + many.Count);
+            List<DateTime> edge = RoutineSchedule.OccurrencesBetween(daily, DateTime.MaxValue.AddDays(-2), DateTime.MaxValue);
+            Assert(edge.Count <= 3, "edge-of-time range must not throw or flood, got " + edge.Count);
+
+            // --- ICS importer: hostile documents are bounded, never fatal ---
+            var items = new List<RoutineItem>();
+            string flood = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:flood1\r\nDTSTART:20270101T090000\r\nSUMMARY:Flood\r\nRRULE:FREQ=DAILY;COUNT=100000000\r\nEND:VEVENT\r\nEND:VCALENDAR";
+            IcsImporter.ImportInto(items, new List<string> { flood });
+            Assert(items.Count <= 1000, "COUNT flood must cap at the per-series limit, got " + items.Count);
+
+            string[] hostileDocs =
+            {
+                "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART:20270230T250000\r\nSUMMARY:Bad\r\nEND:VEVENT\r\nEND:VCALENDAR",
+                "not a calendar at all",
+                "",
+                "BEGIN:VEVENT\r\nUID:unclosed\r\nDTSTART:20270101T090000\r\nSUMMARY:Never closed",
+                "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:y\r\nDTSTART:20270101T090000\r\nSUMMARY:Monthly\r\nRRULE:FREQ=MONTHLY;BYMONTHDAY=31;BYSETPOS=999\r\nEND:VEVENT\r\nEND:VCALENDAR"
+            };
+            foreach (string doc in hostileDocs)
+            {
+                var list = new List<RoutineItem>();
+                IcsImporter.ImportInto(list, new List<string> { doc }); // must not throw
+            }
         }
 
     }

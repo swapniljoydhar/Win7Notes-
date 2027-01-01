@@ -79,6 +79,11 @@ namespace Win7Note
                         return;
                     }
                 }
+                if (new FileInfo(path).Length > 32 * 1024 * 1024)
+                {
+                    MessageBox.Show(this, "That file is larger than 32 MB \u2014 too big to open as a note safely.", "Open", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
                 string text = File.ReadAllText(path);
                 var document = new NoteDocument
                 {

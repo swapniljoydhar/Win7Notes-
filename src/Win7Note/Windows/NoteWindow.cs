@@ -606,6 +606,7 @@ namespace Win7Note
         {
             if (loadingEditor || current == null) return;
             InvalidateSearchMatches();
+            hoverLinkIndex = -1;
             current.Text = editor.Text;
             bool dirty;
             if (current.SavedText == null)

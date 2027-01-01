@@ -16,6 +16,8 @@ namespace Win7Note
     // standard Markdown reference; the reading view (F9) renders it inline.
     public sealed partial class NoteWindow
     {
+        int hoverLinkIndex = -1;
+
         string CurrentNoteDirectory()
         {
             if (current != null && !string.IsNullOrEmpty(current.FilePath))
@@ -29,11 +31,34 @@ namespace Win7Note
         void EditorKeyDown(object sender, KeyEventArgs e)
         {
             if (documentViewOn) return;
-            if (e.Control && e.KeyCode == Keys.V && Clipboard.ContainsImage())
+            if (!e.Control || e.KeyCode != Keys.V) return;
+            try
             {
-                e.Handled = true;
-                e.SuppressKeyPress = true;
-                InsertClipboardImage();
+                if (Clipboard.ContainsImage())
+                {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    InsertClipboardImage();
+                    return;
+                }
+                // Plain-text paste: the editor is a Markdown source view, so rich
+                // RTF/HTML clipboard content must not sneak formatting objects or
+                // picture placeholders into the document text.
+                if (Clipboard.ContainsText(TextDataFormat.Text))
+                {
+                    string clip = Clipboard.GetText(TextDataFormat.Text);
+                    if (clip != null)
+                    {
+                        e.Handled = true;
+                        e.SuppressKeyPress = true;
+                        editor.SelectedText = clip;
+                    }
+                }
+            }
+            catch
+            {
+                // Clipboard locked by another app (clipboard managers, RDP):
+                // leave the keystroke unhandled instead of error-dialoguing.
             }
         }
 
@@ -127,13 +152,28 @@ namespace Win7Note
             if ((ModifierKeys & Keys.Control) == 0)
             {
                 if (editor.Cursor == Cursors.Hand) editor.Cursor = Cursors.Default;
+                hoverLinkIndex = -1;
                 return;
             }
+            int index = editor.GetCharIndexFromPosition(e.Location);
+            if (index == hoverLinkIndex) return; // cursor already reflects this char
+            hoverLinkIndex = index;
             string target;
             bool isImage;
-            editor.Cursor = MarkdownLinks.TryParseAt(editor.Text, editor.GetCharIndexFromPosition(e.Location), out target, out isImage)
+            editor.Cursor = MarkdownLinks.TryParseAt(editor.Text, index, out target, out isImage)
                 ? Cursors.Hand
                 : Cursors.Default;
+        }
+
+        // Shell-opening a path straight from note text is code execution if the
+        // extension is executable (.exe/.bat/.lnk/...), so only inert types ever
+        // open this way; anything else gets a refusal in the status bar.
+        static bool IsSafeShellOpenTarget(string path)
+        {
+            if (ImageAttachments.IsImageFile(path)) return true;
+            string ext = Path.GetExtension(path ?? "");
+            return string.Equals(ext, ".pdf", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(ext, ".rtf", StringComparison.OrdinalIgnoreCase);
         }
 
         void OpenMarkdownTargetAt(int index)
@@ -152,7 +192,8 @@ namespace Win7Note
                 string local = ImageAttachments.ResolveImagePath(target, CurrentNoteDirectory());
                 if (local == null) return;
                 if (!isImage && File.Exists(local) && MarkdownLinks.IsNoteFile(local)) OpenFile(local);
-                else Process.Start(new ProcessStartInfo(local) { UseShellExecute = true });
+                else if (IsSafeShellOpenTarget(local)) Process.Start(new ProcessStartInfo(local) { UseShellExecute = true });
+                else ShowStatusMessage("Refusing to open that file from a link \u2014 only images, notes and PDFs open this way.");
             }
             catch { }
         }
@@ -237,7 +278,7 @@ namespace Win7Note
             {
                 if (index == pair.Key) { path = pair.Value; break; }
             }
-            if (path == null || !File.Exists(path)) return;
+            if (path == null || !File.Exists(path) || !ImageAttachments.IsImageFile(path)) return;
             try { Process.Start(new ProcessStartInfo(path) { UseShellExecute = true }); }
             catch { }
         }

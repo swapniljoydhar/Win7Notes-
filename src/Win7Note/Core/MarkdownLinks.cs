@@ -21,9 +21,15 @@ namespace Win7Note
             if (lineEnd < 0) lineEnd = text.Length;
             string line = text.Substring(lineStart, lineEnd - lineStart).TrimEnd('\r');
             int rel = index - lineStart;
-            foreach (Match match in LinkPattern.Matches(line))
+            // Scan a window around the caret only: on a pathological line (tens of
+            // thousands of '[') the full-line regex is quadratic. Real links are short.
+            int windowStart = Math.Max(0, rel - 1024);
+            int windowLength = Math.Min(line.Length - windowStart, rel - windowStart + 4096);
+            string window = line.Substring(windowStart, windowLength);
+            int relInWindow = rel - windowStart;
+            foreach (Match match in LinkPattern.Matches(window))
             {
-                if (rel < match.Index || rel >= match.Index + match.Length) continue;
+                if (relInWindow < match.Index || relInWindow >= match.Index + match.Length) continue;
                 string found = match.Groups[3].Value.Trim();
                 if (found.Length == 0) continue;
                 isImage = match.Groups[1].Value == "!";

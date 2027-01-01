@@ -363,7 +363,17 @@ namespace Win7Note
                 var errors = new List<string>();
                 foreach (string path in dialog.FileNames)
                 {
-                    try { texts.Add(File.ReadAllText(path)); }
+                    try
+                    {
+                        // A calendar export gone wrong (or a hostile file) must not
+                        // be slurped whole into memory before parsing ever starts.
+                        if (new FileInfo(path).Length > 16 * 1024 * 1024)
+                        {
+                            errors.Add(Path.GetFileName(path) + ": file too large (16 MB limit)");
+                            continue;
+                        }
+                        texts.Add(File.ReadAllText(path));
+                    }
                     catch (Exception ex) { errors.Add(Path.GetFileName(path) + ": " + ex.Message); }
                 }
                 if (texts.Count == 0)
