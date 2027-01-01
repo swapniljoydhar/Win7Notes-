@@ -5,6 +5,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.IO;
+using System.Text;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -115,6 +116,8 @@ namespace Win7Note
 
         // Document view: appends the actual picture (scaled to the reading
         // width) and remembers where it landed so double-click can open it.
+        // net472's RichTextBox has no SelectionImage API, so the picture goes in
+        // as an RTF \pict PNG blip via SelectedRtf (no clipboard side effects).
         bool DocAppendImage(string target, int srcIndex)
         {
             string fullPath = ImageAttachments.ResolveImagePath(target, CurrentNoteDirectory());
@@ -124,8 +127,8 @@ namespace Win7Note
                 using (var source = new Bitmap(fullPath))
                 {
                     int maxWidth = Math.Max(160, (docView.ClientSize.Width > 0 ? docView.ClientSize.Width : 900) - 90);
-                    Image image = source;
-                    bool scaled = false;
+                    Image display = source;
+                    bool owned = false;
                     if (source.Width > maxWidth)
                     {
                         int height = Math.Max(1, (int)Math.Round(source.Height * (double)maxWidth / source.Width));
@@ -136,24 +139,50 @@ namespace Win7Note
                             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
                             g.DrawImage(source, new Rectangle(0, 0, maxWidth, height));
                         }
-                        image = resized;
-                        scaled = true;
+                        display = resized;
+                        owned = true;
                     }
                     try
                     {
+                        // Flatten onto the editor background: RTF pict ignores alpha.
+                        using (var flat = new Bitmap(display.Width, display.Height, PixelFormat.Format24bppRgb))
+                        using (Graphics g = Graphics.FromImage(flat))
+                        {
+                            g.Clear(palette.Editor);
+                            g.DrawImage(display, new Rectangle(0, 0, display.Width, display.Height));
+                        }
                         int at = docView.TextLength;
                         docView.SelectionStart = at;
                         docView.Selection.Length = 0;
-                        docView.SelectionImage = image;
+                        docView.SelectedRtf = RtfImageFragment(flat);
                         docImagePaths[at] = fullPath;
                         int added = docView.TextLength - at;
                         for (int k = 0; k < added; k++) docMap.Add(srcIndex);
                         return true;
                     }
-                    finally { if (scaled) image.Dispose(); }
+                    finally { if (owned) display.Dispose(); }
                 }
             }
             catch { return false; }
+        }
+
+        static string RtfImageFragment(Image image)
+        {
+            byte[] bytes;
+            using (var stream = new MemoryStream())
+            {
+                image.Save(stream, ImageFormat.Png);
+                bytes = stream.ToArray();
+            }
+            var sb = new StringBuilder();
+            sb.Append("{\\pict\\pngblip\n");
+            for (int i = 0; i < bytes.Length; i++)
+            {
+                sb.Append(bytes[i].ToString("x2"));
+                if ((i + 1) % 39 == 0) sb.Append('\n');
+            }
+            sb.Append("\n}");
+            return sb.ToString();
         }
 
         void DocViewMouseDoubleClick(object sender, MouseEventArgs e)
