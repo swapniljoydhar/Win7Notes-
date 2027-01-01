@@ -75,7 +75,7 @@ namespace Win7Note
             outlineList.Columns.Add("Words", 70);
             outlineList.Columns.Add("Status", 170);
             outlineList.Columns.Add("Synopsis", 310);
-            outlineList.DoubleClick += delegate { OpenTag(outlineList.SelectedItem == null ? null : outlineList.SelectedItem.Tag as RowTag); };
+            outlineList.DoubleClick += delegate { OpenTag(SelectedRowTag()); };
             if (outline != null)
             {
                 foreach (OutlineVolume volume in outline.Volumes)
@@ -132,7 +132,7 @@ namespace Win7Note
             openButton.Location = new Point(ClientSize.Width - 218, 13);
             openButton.Click += delegate
             {
-                RowTag tag = corkPanel.Visible ? corkSelection : (outlineList.SelectedItem == null ? null : outlineList.SelectedItem.Tag as RowTag);
+                RowTag tag = corkPanel.Visible ? corkSelection : SelectedRowTag();
                 OpenTag(tag);
             };
             var closeButton = MakeButton("Close", this.palette, false);
@@ -258,6 +258,12 @@ namespace Win7Note
         {
             control.Click += delegate { corkSelection = tag; };
             control.DoubleClick += delegate { OpenTag(tag); };
+        }
+
+        RowTag SelectedRowTag()
+        {
+            if (outlineList.SelectedItems.Count == 0) return null;
+            return outlineList.SelectedItems[0].Tag as RowTag;
         }
 
         void OpenTag(RowTag tag)
