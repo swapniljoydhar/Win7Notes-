@@ -13,6 +13,7 @@ namespace Win7Note
     {
         public Action NewNoteClicked;
         public Action ToggleWindowClicked;
+        public Action QuickOpenClicked;
         public Action MenuRequested;
         public Action HideBarClicked;
         public Action ThemeToggleClicked;
@@ -32,6 +33,7 @@ namespace Win7Note
         BarIconButton pinButton;
         BarIconButton themeButton;
         BarIconButton menuButton;
+        BarIconButton searchButton;
         BarIconButton closeButton;
         BarGrip grip;
         NotePalette palette;
@@ -53,7 +55,7 @@ namespace Win7Note
             ShowInTaskbar = false;
             AutoScaleMode = AutoScaleMode.None;
             using (Graphics probe = CreateGraphics()) scale = Math.Max(1f, probe.DpiX / 96f);
-            Size = new Size(S(356), S(44));
+            Size = new Size(S(390), S(44));
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             DoubleBuffered = true;
 
@@ -89,10 +91,11 @@ namespace Win7Note
             newButton = MakeButton(BarIcon.Plus, "New note", delegate { if (NewNoteClicked != null) NewNoteClicked(); });
             pinButton = MakeButton(BarIcon.Pin, "Always on top: on (click to unpin)", delegate { if (TopMostToggleClicked != null) TopMostToggleClicked(); });
             themeButton = MakeButton(BarIcon.Theme, "Switch light / dark theme", delegate { if (ThemeToggleClicked != null) ThemeToggleClicked(); });
+            searchButton = MakeButton(BarIcon.Search, "Quick open note (Ctrl+P)", delegate { if (QuickOpenClicked != null) QuickOpenClicked(); });
             menuButton = MakeButton(BarIcon.Menu, "Menu (right-click the bar works too)", delegate { if (MenuRequested != null) MenuRequested(); });
             closeButton = MakeButton(BarIcon.Close, "Send bar to the system tray", delegate { if (HideBarClicked != null) HideBarClicked(); });
 
-            BarIconButton[] buttons = { newButton, pinButton, themeButton, menuButton, closeButton };
+            BarIconButton[] buttons = { newButton, pinButton, themeButton, searchButton, menuButton, closeButton };
             for (int i = 0; i < buttons.Length; i++)
             {
                 buttons[i].Bounds = new Rectangle(S(180) + i * S(34), buttonY, buttonSize, buttonSize);
@@ -192,10 +195,10 @@ namespace Win7Note
             }
         }
 
-        public void SetState(string title, bool dirty)
+        public void SetState(string title, bool dirty, string words)
         {
             if (caption == null) return;
-            caption.SetState(title, dirty);
+            caption.SetState(title, dirty, words);
         }
 
         BarIconButton MakeButton(BarIcon icon, string tooltip, EventHandler action)

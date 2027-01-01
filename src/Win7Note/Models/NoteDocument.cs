@@ -17,6 +17,7 @@ namespace Win7Note
         public bool Dirty;
         public int SelectionStart;
         public int SelectionLength;
+        public DateTime LastSavedUtc;
         public List<string> Tags;
         public List<LinkRef> OutgoingLinks;
         string countedText;

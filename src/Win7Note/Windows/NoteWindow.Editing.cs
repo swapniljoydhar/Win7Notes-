@@ -32,8 +32,8 @@ namespace Win7Note
             replaceBox = new TextBox { Dock = DockStyle.Fill };
             Control findFrame = UIHelpers.FrameInput(findBox, palette, new Padding(6, 5, 4, 4));
             Control replaceFrame = UIHelpers.FrameInput(replaceBox, palette, new Padding(6, 5, 4, 4));
-            findFrame.Size = new Size(220, 27); findFrame.Margin = new Padding(4, 2, 8, 2);
-            replaceFrame.Size = new Size(220, 27); replaceFrame.Margin = new Padding(4, 2, 8, 2);
+            findFrame.Size = new Size(262, 27); findFrame.Margin = new Padding(4, 2, 8, 2);
+            replaceFrame.Size = new Size(262, 27); replaceFrame.Margin = new Padding(4, 2, 8, 2);
             matchCaseBox = new CheckBox { Text = "Match case", AutoSize = true, Margin = new Padding(8, 6, 8, 2) };
             findStatus = new Label { Text = "", AutoSize = true, Margin = new Padding(8, 6, 4, 2) };
 
@@ -261,8 +261,19 @@ namespace Win7Note
             Rectangle row = new Rectangle(left, text.Top, Math.Max(0, filesTree.ClientSize.Width - left), text.Height);
             using (var brush = new SolidBrush(selected ? palette.Selected : palette.Editor))
                 e.Graphics.FillRectangle(brush, row);
+            // OwnerDrawText skips the node's image, so draw the tree icon ourselves and indent the text past it.
+            int textX = text.Left;
+            if (filesTree.ImageList != null && e.Node.ImageIndex >= 0 && e.Node.ImageIndex < filesTree.ImageList.Images.Count)
+            {
+                Image icon = filesTree.ImageList.Images[e.Node.ImageIndex];
+                if (icon != null)
+                {
+                    e.Graphics.DrawImage(icon, new Rectangle(text.Left, text.Top + Math.Max(0, (text.Height - icon.Height) / 2), icon.Width, icon.Height));
+                    textX = text.Left + icon.Width + 3;
+                }
+            }
             TextRenderer.DrawText(e.Graphics, e.Node.Text, filesTree.Font,
-                new Rectangle(text.Left, text.Top, Math.Max(0, row.Right - text.Left - 4), text.Height),
+                new Rectangle(textX, text.Top, Math.Max(0, row.Right - textX - 4), text.Height),
                 palette.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             if (selected && filesTree.Focused && (e.State & TreeNodeStates.Focused) != 0)
@@ -270,6 +281,45 @@ namespace Win7Note
                 using (var pen = new Pen(palette.Accent, 1f))
                     e.Graphics.DrawRectangle(pen, row.Left, row.Top, row.Width - 1, row.Height - 1);
             }
+        }
+
+        void UpdateSavedIndicator()
+        {
+            if (statusSaved == null) return;
+            if (current == null) { statusSaved.Text = ""; return; }
+            if (current.Dirty)
+            {
+                statusSaved.Text = "● Unsaved";
+                if (palette != null) statusSaved.ForeColor = palette.Fault;
+            }
+            else if (!string.IsNullOrEmpty(current.FilePath))
+            {
+                statusSaved.Text = current.LastSavedUtc == DateTime.MinValue
+                    ? "Saved"
+                    : "Saved " + current.LastSavedUtc.ToString("HH:mm");
+                if (palette != null) statusSaved.ForeColor = palette.Muted;
+            }
+            else statusSaved.Text = "";
+        }
+
+        // Transient status-bar message: shows for a few seconds, then the normal
+        // path/saved readout returns (instead of being overwritten by the next keystroke).
+        void ShowStatusMessage(string message)
+        {
+            if (statusPath == null) return;
+            statusPath.Text = message;
+            if (statusMessageTimer != null) { statusMessageTimer.Stop(); statusMessageTimer.Start(); }
+        }
+
+        void CenterCaretLine()
+        {
+            if (editor == null || !editor.Focused) return;
+            int line = editor.GetLineFromCharIndex(editor.SelectionStart);
+            int first = (int)SendMessage(editor.Handle, EM_GETFIRSTVISIBLELINE, IntPtr.Zero, IntPtr.Zero);
+            int visible = Math.Max(1, editor.ClientSize.Height / Math.Max(1, editor.Font.Height));
+            int target = Math.Max(0, line - visible / 2);
+            int delta = target - first;
+            if (delta != 0) SendMessage(editor.Handle, EM_LINESCROLL, IntPtr.Zero, (IntPtr)delta);
         }
 
         void UpdateTitleAndStatus()
@@ -311,7 +361,7 @@ namespace Win7Note
         {
             if (floatingBar == null || !floatingBar.Visible) return;
             NoteDocument doc = CurrentDocument;
-            floatingBar.SetState(doc == null ? "Win7Note" : doc.Title, doc != null && doc.Dirty);
+            floatingBar.SetState(doc == null ? "Win7Note" : doc.Title, doc != null && doc.Dirty, doc == null ? "" : doc.WordCount.ToString("N0") + " words");
         }
 
         void UpdateStatus()
@@ -319,6 +369,7 @@ namespace Win7Note
             if (statusCounts == null || editor == null) return;
             SyncBarState();
             UpdateTargetStatus();
+            UpdateSavedIndicator();
             statusCounts.Visible = settings.ShowCounts;
             if (!settings.ShowCounts) return;
             int selStart = editor.SelectionStart;
@@ -437,7 +488,7 @@ namespace Win7Note
                 backlinksPanel.BackColor = palette.Editor;
             }
             if (backlinksList != null) { backlinksList.BackColor = palette.Editor; backlinksList.ForeColor = palette.Text; }
-            if (backlinksLabel != null) backlinksLabel.ForeColor = palette.Muted;
+            if (backlinksLabel != null) backlinksLabel.ApplyPalette(palette);
             if (tagsFilterBox != null) { tagsFilterBox.BackColor = palette.Editor; tagsFilterBox.ForeColor = palette.Text; }
             if (globalSearchBox != null) { globalSearchBox.BackColor = palette.Editor; globalSearchBox.ForeColor = palette.Text; }
             if (tagBox != null) { tagBox.BackColor = palette.Editor; tagBox.ForeColor = palette.Text; }
@@ -459,6 +510,15 @@ namespace Win7Note
             if (closeToTrayItem != null) closeToTrayItem.Checked = settings.CloseToTray;
             sidebarItem.Checked = settings.ShowSidebar;
             autoCorrectItem.Checked = settings.AutoCorrect;
+            if (toolbarItem != null) toolbarItem.Checked = settings.ShowToolbar;
+            if (typewriterItem != null) typewriterItem.Checked = settings.TypewriterMode;
+            if (toolbar != null)
+            {
+                toolbar.Renderer = new ToolStripProfessionalRenderer(new NoteColorTable(palette));
+                toolbar.Visible = settings.ShowToolbar && !settings.ZenMode;
+                StyleMenuItems(toolbar.Items);
+            }
+            if (toolbarZenButton != null) toolbarZenButton.Checked = settings.ZenMode;
             editor.WordWrap = settings.WordWrap;
             if (trayMenu != null)
             {
@@ -609,7 +669,7 @@ namespace Win7Note
             }
             if (!WikiLinks.IsSafeTitle(target))
             {
-                if (statusPath != null) statusPath.Text = "Cannot create note: \"" + target + "\" is not a valid note name.";
+                ShowStatusMessage("Cannot create note: \"" + target + "\" is not a valid note name.");
                 return;
             }
             try
@@ -623,7 +683,7 @@ namespace Win7Note
             }
             catch (Exception ex)
             {
-                if (statusPath != null) statusPath.Text = "Could not create note: " + ex.Message;
+                ShowStatusMessage("Could not create note: " + ex.Message);
             }
         }
 

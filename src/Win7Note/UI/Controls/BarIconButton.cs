@@ -95,6 +95,10 @@ namespace Win7Note
                         g.DrawLine(pen, 9, 16, 23, 16);
                         g.DrawLine(pen, 9, 22, 23, 22);
                         break;
+                    case BarIcon.Search:
+                        g.DrawEllipse(pen, 9, 9, 13, 13);
+                        g.DrawLine(pen, 19, 19, 24, 24);
+                        break;
                     case BarIcon.Close:
                         g.DrawLine(pen, 10, 10, 22, 22);
                         g.DrawLine(pen, 22, 10, 10, 22);

@@ -46,6 +46,8 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("Revision checklist atomic persistence", TestRevisionChecklist),
                 new KeyValuePair<string, Action>("One-click zip backup", TestBackup),
                 new KeyValuePair<string, Action>("First-run welcome file and close-to-tray default", TestFirstRunWelcome),
+                new KeyValuePair<string, Action>("Quick-open fuzzy finder", TestFileFinder),
+                new KeyValuePair<string, Action>("Palette v2 and toolbar/typewriter defaults", TestPaletteAndToolbarDefaults),
                 new KeyValuePair<string, Action>("120k words / 20 tabs stress and instant TOC jump", TestStress120k)
             };
             bool passed = true;
@@ -180,6 +182,7 @@ namespace Win7Note
                 Assert(restored.Settings.Theme == "Dark", "Settings did not reload");
                 Assert(restored.Settings.SprintMinutes == 25 && restored.Settings.WordTarget == 50000, "Novel defaults missing from restored settings");
                 Assert(restored.Settings.CloseToTray, "Close-to-tray must default on for this tray app");
+                Assert(restored.Settings.ShowToolbar && !restored.Settings.TypewriterMode, "Toolbar must default on and typewriter off after round trip");
                 string note = Path.Combine(directory, "note.md");
                 SessionStore.WriteAtomic(note, "first");
                 SessionStore.WriteAtomic(note, "second");
@@ -579,6 +582,49 @@ namespace Win7Note
                 text.Append("\n\n");
             }
             return text.ToString();
+        }
+
+        static void TestFileFinder()
+        {
+            string root = TempDirectory("finder");
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(root, "Characters"));
+                Directory.CreateDirectory(Path.Combine(root, "Book"));
+                Directory.CreateDirectory(Path.Combine(root, "node_modules", "pkg"));
+                SessionStore.WriteAtomic(Path.Combine(root, "Characters", "Mira.md"), "# Mira\n");
+                SessionStore.WriteAtomic(Path.Combine(root, "Characters", "Mira's Lighthouse.md"), "# Lighthouse\n");
+                SessionStore.WriteAtomic(Path.Combine(root, "Book", "The Mirror Caves.md"), "# Caves\n");
+                SessionStore.WriteAtomic(Path.Combine(root, "Random Notes.txt"), "notes\n");
+                SessionStore.WriteAtomic(Path.Combine(root, "node_modules", "pkg", "Hidden.md"), "# Hidden\n");
+
+                Assert(FileFinder.Score("mira", "Mira") > FileFinder.Score("mira", "The Mirror Caves"), "Exact filename must outrank a scattered subsequence");
+                Assert(FileFinder.Score("mira", "Random Notes") < 0, "A non-subsequence must not match");
+                Assert(FileFinder.Matches("", "anything"), "Empty query must match everything");
+
+                List<FileFinderEntry> mir = FileFinder.Search(root, "mira", 10);
+                Assert(mir.Count >= 2 && mir[0].Title == "Mira", "Quick open must rank Mira.md first, got: " + (mir.Count > 0 ? mir[0].Title : "<none>"));
+                foreach (FileFinderEntry e in mir) Assert(e.Title != "Hidden", "Skipped folders must not be indexed");
+
+                List<FileFinderEntry> all = FileFinder.Search(root, "", 50);
+                Assert(all.Count == 4, "Empty query must list all 4 notes (skipped folders excluded), got " + all.Count);
+                Assert(all[0].RelativePath == "Book/The Mirror Caves.md", "Empty query must sort by relative path, got " + all[0].RelativePath);
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        static void TestPaletteAndToolbarDefaults()
+        {
+            NotePalette light = NotePalette.Create(false);
+            NotePalette dark = NotePalette.Create(true);
+            Assert(light.AccentSoft != light.Panel && dark.AccentSoft != dark.Panel, "AccentSoft must differ from the panel surface");
+            Assert(light.Fault != light.Accent && dark.Fault != dark.Accent, "Fault color must be distinct from the accent");
+            var settings = new AppSettings();
+            Assert(settings.ShowToolbar && !settings.TypewriterMode, "Toolbar must default on, typewriter off");
+            Assert(PathSafety.IsSkippedDirectory("node_modules") && PathSafety.IsSkippedDirectory(".git") && !PathSafety.IsSkippedDirectory("Characters"), "Skipped-directory helper misclassified a folder");
         }
 
         static void TestFirstRunWelcome()

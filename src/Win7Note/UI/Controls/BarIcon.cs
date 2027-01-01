@@ -6,5 +6,5 @@ using System.Windows.Forms;
 
 namespace Win7Note
 {
-    internal enum BarIcon { Plus, Pin, Theme, Menu, Close }
+    internal enum BarIcon { Plus, Pin, Theme, Menu, Close, Search }
 }

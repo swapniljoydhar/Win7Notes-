@@ -175,7 +175,7 @@ namespace Win7Note
                 sprintResult = null;
                 UpdateSprintLabel();
             }
-            if (statusPath != null) statusPath.Text = "Sprint length set to " + settings.SprintMinutes + " minutes.";
+            ShowStatusMessage("Sprint length set to " + settings.SprintMinutes + " minutes.");
         }
 
         void SprintTimerTick()
@@ -193,7 +193,7 @@ namespace Win7Note
             int delta = wordsNow - sprintStartWords;
             sprintResult = "Sprint done · " + (delta >= 0 ? "+" : "") + delta.ToString("N0") + " words";
             UpdateSprintLabel();
-            if (statusPath != null) statusPath.Text = "Sprint complete (" + Math.Max(1, sprintTotalSeconds / 60) + " min) — " + (delta >= 0 ? "+" : "") + delta.ToString("N0") + " words.";
+            ShowStatusMessage("Sprint complete (" + Math.Max(1, sprintTotalSeconds / 60) + " min) — " + (delta >= 0 ? "+" : "") + delta.ToString("N0") + " words.");
             try { SystemSounds.Asterisk.Play(); } catch { }
         }
 
@@ -246,7 +246,7 @@ namespace Win7Note
                 SessionStore.WriteAtomic(path, template.Build(characterName));
                 RefreshTree();
                 OpenFile(path);
-                if (statusPath != null) statusPath.Text = "Created " + Path.GetFileName(path);
+                ShowStatusMessage("Created " + Path.GetFileName(path));
             }
             catch (Exception ex)
             {
@@ -282,7 +282,7 @@ namespace Win7Note
                 int fileCount;
                 string path = BackupService.CreateBackup(settings.NotesFolder, dataDirectory, null, out fileCount);
                 Cursor = previous;
-                if (statusPath != null) statusPath.Text = "Backup saved: " + path;
+                ShowStatusMessage("Backup saved: " + path);
                 DialogResult answer = MessageBox.Show(this,
                     "Backed up " + fileCount + " files to:\n\n" + path + "\n\nOpen the backup folder?",
                     "Backup complete", MessageBoxButtons.YesNo, MessageBoxIcon.Information);

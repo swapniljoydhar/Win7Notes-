@@ -35,10 +35,12 @@ namespace Win7Note
         StatusStrip status;
         ToolStripStatusLabel statusPath;
         ToolStripStatusLabel statusCounts;
+        ToolStripStatusLabel statusSaved;
         ContextMenuStrip treeMenu;
         Timer sessionTimer;
         Timer tocTimer;
         Timer statusTimer;
+        Timer statusMessageTimer;
 
         Panel tagPanel;
         Label tagLabel;
@@ -51,7 +53,7 @@ namespace Win7Note
         Label globalSearchLabel;
         TextBox globalSearchBox;
         Panel backlinksPanel;
-        Label backlinksLabel;
+        SectionHeader backlinksLabel;
         ListBox backlinksList;
         NoteDocument tagOwner;
 
@@ -69,7 +71,11 @@ namespace Win7Note
         ToolStripMenuItem focusModeItem;
         ToolStripMenuItem pinnedTabItem;
         ToolStripMenuItem closeToTrayItem;
+        ToolStripMenuItem toolbarItem;
+        ToolStripMenuItem typewriterItem;
 
+        ToolStrip toolbar;
+        ToolStripButton toolbarZenButton;
         NotifyIcon trayIcon;
         ContextMenuStrip trayMenu;
         FloatingBar floatingBar;
@@ -147,6 +153,8 @@ namespace Win7Note
             statusTimer = new Timer { Interval = 250 };
             statusTimer.Tick += delegate { statusTimer.Stop(); UpdateStatus(); };
             statusTimer.Start();
+            statusMessageTimer = new Timer { Interval = 4000 };
+            statusMessageTimer.Tick += delegate { statusMessageTimer.Stop(); UpdateTitleAndStatus(); };
             Program.EmergencySave = () => SaveSessionSafely();
             UpdateTitleAndStatus();
 
@@ -170,7 +178,7 @@ namespace Win7Note
             settings.FilesHeight = Math.Max(130, Math.Min(450, settings.FilesHeight));
             if (float.IsNaN(settings.FontSize) || float.IsInfinity(settings.FontSize) || settings.FontSize < 6 || settings.FontSize > 72) settings.FontSize = 11f;
             if ((settings.FontStyle & ~31) != 0) settings.FontStyle = 0;
-            if (string.IsNullOrEmpty(settings.FontFamily)) settings.FontFamily = "Consolas";
+            if (string.IsNullOrEmpty(settings.FontFamily)) settings.FontFamily = "Georgia";
             if (settings.WordTarget < 0 || settings.WordTarget > 10000000) settings.WordTarget = 50000;
             settings.SprintMinutes = SprintClock.ClampMinutes(settings.SprintMinutes);
             if (string.IsNullOrEmpty(settings.NotesFolder))
@@ -192,18 +200,6 @@ namespace Win7Note
             }
         }
 
-        Label MakeSectionHeader(string text, int height)
-        {
-            return new Label
-            {
-                Text = text,
-                Dock = DockStyle.Top,
-                Height = height,
-                Padding = new Padding(12, 8, 8, 2),
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
-                TextAlign = ContentAlignment.TopLeft
-            };
-        }
 
         void PaintSplitter(SplitContainer split, PaintEventArgs e)
         {
@@ -226,14 +222,17 @@ namespace Win7Note
 
         void BuildLayout()
         {
+            BuildToolbar();
             status = new StatusStrip { Padding = new Padding(8, 0, 10, 0) };
             statusPath = new ToolStripStatusLabel { Spring = true, TextAlign = ContentAlignment.MiddleLeft, AutoToolTip = true, Padding = new Padding(2, 0, 8, 0) };
+            statusSaved = new ToolStripStatusLabel { AutoToolTip = true, Padding = new Padding(0, 0, 12, 0), Text = "" };
             statusCounts = new ToolStripStatusLabel { AutoToolTip = true, Padding = new Padding(0, 0, 12, 0) };
             statusTarget = new ToolStripStatusLabel { IsLink = true, Text = "", AutoToolTip = true, Padding = new Padding(0, 0, 12, 0) };
             statusTarget.Click += delegate { PromptWordTarget(); };
             statusSprint = new ToolStripStatusLabel { IsLink = true, Text = "", AutoToolTip = true, Padding = new Padding(0, 0, 2, 0) };
             statusSprint.Click += delegate { ToggleSprint(); };
-            status.Items.AddRange(new ToolStripItem[] { statusPath, statusCounts, statusTarget, statusSprint });
+            status.Items.AddRange(new ToolStripItem[] { statusPath, statusSaved, statusCounts, statusTarget, statusSprint });
+            statusPath.Click += delegate { OpenCurrentInExplorer(); };
             status.MouseUp += delegate(object sender, MouseEventArgs e)
             {
                 ToolStripItem item = status.GetItemAt(e.X, e.Y);
@@ -267,7 +266,10 @@ namespace Win7Note
                 DrawMode = TreeViewDrawMode.OwnerDrawText
             };
             filesTree.DrawNode += DrawTreeNode;
+            filesTree.ImageList = TreeIcons.Create();
             filesTree.BeforeExpand += delegate(object sender, TreeViewCancelEventArgs e) { PopulateNode(e.Node); };
+            filesTree.AfterExpand += delegate(object sender, TreeViewEventArgs e) { SetTreeNodeImage(e.Node, true); };
+            filesTree.AfterCollapse += delegate(object sender, TreeViewEventArgs e) { SetTreeNodeImage(e.Node, false); };
             filesTree.DoubleClick += delegate { OpenSelectedFile(); };
             filesTree.NodeMouseClick += delegate(object sender, TreeNodeMouseClickEventArgs e)
             {
@@ -304,11 +306,11 @@ namespace Win7Note
             sideSplit.Panel1.Controls.Add(filesTree);
             sideSplit.Panel1.Controls.Add(tagsFilterPanel);
             sideSplit.Panel1.Controls.Add(globalSearchPanel);
-            sideSplit.Panel1.Controls.Add(MakeSectionHeader("Notebooks", 32));
+            sideSplit.Panel1.Controls.Add(new SectionHeader(palette) { Text = "Notebooks", Dock = DockStyle.Top });
             // Sidebar: Panel2 = TOC + backlinks
             sideSplit.Panel2.Controls.Add(backlinksPanel);
             sideSplit.Panel2.Controls.Add(tocList);
-            sideSplit.Panel2.Controls.Add(MakeSectionHeader("Document outline", 32));
+            sideSplit.Panel2.Controls.Add(new SectionHeader(palette) { Text = "Document outline", Dock = DockStyle.Top });
             mainSplit.Panel1.Controls.Add(sideSplit);
             mainSplit.Paint += delegate(object sender, PaintEventArgs e) { PaintSplitter(mainSplit, e); };
             sideSplit.Paint += delegate(object sender, PaintEventArgs e) { PaintSplitter(sideSplit, e); };
@@ -317,6 +319,12 @@ namespace Win7Note
             tabStrip = new NoteTabStrip(this);
 
             editorHost = new Panel { Dock = DockStyle.Fill, Padding = new Padding(22, 16, 14, 12) };
+            editorHost.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                if (palette == null) return;
+                using (var brush = new SolidBrush(palette.AccentSoft)) e.Graphics.FillRectangle(brush, 0, 0, 4, editorHost.Height);
+                using (var pen = new Pen(palette.Border, 1f)) e.Graphics.DrawLine(pen, 4, 0, 4, editorHost.Height);
+            };
             BuildTagEditor();
             editorHost.Controls.Add(tagPanel);
             editor = new RichTextBox
@@ -340,6 +348,7 @@ namespace Win7Note
                     current.SelectionLength = editor.SelectionLength;
                     sessionDirty = true;
                 }
+                if (settings.TypewriterMode && !loadingEditor) CenterCaretLine();
                 RestartTimer(statusTimer);
             };
             editor.KeyPress += EditorKeyPress;
@@ -359,6 +368,7 @@ namespace Win7Note
             mainSplit.Panel2.Controls.Add(tabStrip);
             Controls.Add(mainSplit);
             Controls.Add(status);
+            Controls.Add(toolbar);
             Controls.Add(menu);
 
             // Min sizes need real bounds; a fresh SplitContainer is 150px wide and throws if both panels cannot fit.
@@ -384,6 +394,8 @@ namespace Win7Note
             "The left tree shows real nested folders. Write [[Character Name]] to link story-bible notes and double-click the link to follow or create it. Add #tags in the text or with Ctrl+T.\n\n" +
             "## Novel tools\n" +
             "Open the Novel menu for beat-sheet templates (3-Act, Save the Cat, 7-Point, Hero's Journey, Romance, Mystery), character sheets, the 5-pass revision checklist, and one-click backup. Set a word target and run a 10–60 minute sprint from the status bar.\n\n" +
+            "## Finding things\n" +
+            "Ctrl+P quick-opens any note in your notebooks by fuzzy name — type a few letters, Enter opens, a new name creates the note. The toolbar under the menu holds New / Open / Save / Quick Open / Find / Templates / Preview / Zen / Settings. View > Typewriter mode keeps the current line centred while you write.\n\n" +
             "## Editing and privacy\n" +
             "Ctrl+F finds, Ctrl+H replaces, F7 checks spelling, F9 previews Markdown. Ctrl+Shift+H blurs the screen (or press H when the editor is not focused); press H or Esc to return.\n";
 
@@ -546,7 +558,7 @@ namespace Win7Note
             if (backlinksPanel != null && backlinksList != null)
             {
                 bool none = backlinksList.Items.Count == 0;
-                backlinksPanel.Height = none ? 32 : 118;
+                backlinksPanel.Height = none ? 28 : 118;
                 backlinksList.Visible = !none;
             }
         }

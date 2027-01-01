@@ -42,11 +42,13 @@ namespace Win7Note
         public bool BarAlwaysOnTop { get; set; }
         public bool CloseToTray { get; set; }
         public bool TrayHintShown { get; set; }
+        public bool ShowToolbar { get; set; }
+        public bool TypewriterMode { get; set; }
 
         public AppSettings()
         {
             Theme = "System";
-            FontFamily = "Consolas";
+            FontFamily = "Georgia";
             FontSize = 11f;
             FontStyle = 0;
             WordWrap = true;
@@ -78,6 +80,8 @@ namespace Win7Note
             BarAlwaysOnTop = true;
             CloseToTray = true;
             TrayHintShown = false;
+            ShowToolbar = true;
+            TypewriterMode = false;
         }
     }
 }

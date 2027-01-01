@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -10,6 +11,9 @@ namespace Win7Note
     public sealed class NoteTabStrip : Panel
     {
         public readonly NoteWindow Owner;
+        readonly ToolTip tips = new ToolTip();
+        bool hoverPlus;
+        int tooltipIndex = -1;
         public NotePalette Palette;
 
         int tabWidth = 170;
@@ -51,6 +55,12 @@ namespace Win7Note
         static Rectangle CloseTabGlyph(Rectangle tabBounds)
         {
             return new Rectangle(tabBounds.Right - 23, tabBounds.Y + 9, 10, 10);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) tips.Dispose();
+            base.Dispose(disposing);
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -99,7 +109,21 @@ namespace Win7Note
                     new Rectangle(textLeft, bounds.Y + 2, bounds.Right - 30 - textLeft, bounds.Height - 4),
                     selected ? palette.Text : palette.Muted,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-                if (!pinned)
+                if (pinned)
+                {
+                    Rectangle pin = new Rectangle(bounds.Right - 24, bounds.Y + 8, 13, 13);
+                    using (var pen = new Pen(palette.Accent, 1.4f))
+                    {
+                        pen.StartCap = LineCap.Round;
+                        pen.EndCap = LineCap.Round;
+                        g.DrawLine(pen, pin.Left + 2, pin.Top + 2, pin.Right - 2, pin.Top + 2);
+                        g.DrawLine(pen, pin.Left + 4, pin.Top + 2, pin.Left + 5, pin.Top + 8);
+                        g.DrawLine(pen, pin.Right - 4, pin.Top + 2, pin.Right - 5, pin.Top + 8);
+                        g.DrawLine(pen, pin.Left + 6, pin.Top + 8, pin.Right - 6, pin.Top + 8);
+                        g.DrawLine(pen, pin.X + pin.Width / 2, pin.Top + 8, pin.X + pin.Width / 2, pin.Bottom);
+                    }
+                }
+                else
                 {
                     bool closeHot = hovered && hoverClose;
                     Rectangle close = CloseTabGlyph(bounds);
@@ -116,6 +140,32 @@ namespace Win7Note
                     }
                 }
             }
+            Rectangle plus = PlusBounds();
+            if (plus.Left < Width && plus.Right > 0)
+            {
+                if (hoverPlus)
+                {
+                    using (var brush = new SolidBrush(palette.Hover))
+                    using (var path = RoundedRectangle(plus, 6))
+                        g.FillPath(brush, path);
+                }
+                using (var pen = new Pen(hoverPlus ? palette.Text : palette.Muted, 1.5f))
+                {
+                    int cx = plus.X + plus.Width / 2;
+                    int cy = plus.Y + plus.Height / 2;
+                    pen.StartCap = LineCap.Round;
+                    pen.EndCap = LineCap.Round;
+                    g.DrawLine(pen, cx - 5, cy, cx + 5, cy);
+                    g.DrawLine(pen, cx, cy - 5, cx, cy + 5);
+                }
+            }
+        }
+
+        Rectangle PlusBounds()
+        {
+            var documents = Owner.DocumentsList;
+            int count = documents == null ? 0 : documents.Count;
+            return new Rectangle(count * tabWidth - scrollOffset + 8, 3, 26, 29);
         }
 
         static System.Drawing.Drawing2D.GraphicsPath RoundedRectangle(Rectangle bounds, int radius)
@@ -135,7 +185,8 @@ namespace Win7Note
             var documents = Owner.DocumentsList;
             int newIndex = -1;
             bool newClose = false;
-            if (documents != null)
+            bool newPlus = PlusBounds().Contains(location);
+            if (documents != null && !newPlus)
             {
                 for (int i = 0; i < documents.Count; i++)
                 {
@@ -146,12 +197,29 @@ namespace Win7Note
                     break;
                 }
             }
-            Cursor = newClose ? Cursors.Hand : Cursors.Default;
-            if (newIndex != hoverIndex || newClose != hoverClose)
+            Cursor = (newClose || newPlus) ? Cursors.Hand : Cursors.Default;
+            if (newIndex != hoverIndex || newClose != hoverClose || newPlus != hoverPlus)
             {
                 hoverIndex = newIndex;
                 hoverClose = newClose;
+                hoverPlus = newPlus;
                 Invalidate();
+            }
+            if (newIndex != tooltipIndex)
+            {
+                tooltipIndex = newIndex;
+                tips.Hide(this);
+                if (newIndex >= 0 && documents != null && newIndex < documents.Count)
+                {
+                    string title = documents[newIndex].Title;
+                    Rectangle bounds = TabBounds(newIndex);
+                    if (TextRenderer.MeasureText(title, Owner.Font).Width > bounds.Width - 34)
+                    {
+                        string tip = title;
+                        if (!string.IsNullOrEmpty(documents[newIndex].FilePath)) tip += "\n" + documents[newIndex].FilePath;
+                        tips.Show(tip, this, location.X + 14, location.Y + 22, 4000);
+                    }
+                }
             }
         }
 
@@ -160,6 +228,12 @@ namespace Win7Note
             base.OnMouseDown(e);
             var documents = Owner.DocumentsList;
             if (documents == null) return;
+            if (e.Button == MouseButtons.Left && PlusBounds().Contains(e.Location))
+            {
+                tips.Hide(this);
+                Owner.NewScratchTab();
+                return;
+            }
             for (int i = 0; i < documents.Count; i++)
             {
                 Rectangle bounds = TabBounds(i);
@@ -215,6 +289,9 @@ namespace Win7Note
             base.OnMouseLeave(e);
             hoverIndex = -1;
             hoverClose = false;
+            hoverPlus = false;
+            tooltipIndex = -1;
+            tips.Hide(this);
             Cursor = Cursors.Default;
             Invalidate();
             if ((Control.MouseButtons & MouseButtons.Left) == 0) dragIndex = -1;

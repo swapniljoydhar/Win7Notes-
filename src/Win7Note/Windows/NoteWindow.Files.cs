@@ -142,6 +142,7 @@ namespace Win7Note
                 document.ScratchTitle = "";
                 document.SavedText = document.Text ?? "";
                 document.Dirty = false;
+                document.LastSavedUtc = DateTime.Now;
                 UpdateTabTitle(document);
                 if (IsUnderNotesRoot(path)) RefreshTree();
                 sessionDirty = true;
@@ -295,6 +296,8 @@ namespace Win7Note
             string name = Path.GetFileName(root ? normalized : path);
             if (string.IsNullOrEmpty(name)) name = root ? "Notebooks" : path;
             var node = new TreeNode(name) { Tag = new NodeInfo(path, true, root), ToolTipText = path };
+            node.ImageIndex = TreeIcons.FolderClosed;
+            node.SelectedImageIndex = TreeIcons.FolderClosed;
             node.Nodes.Add(new TreeNode());
             return node;
         }
@@ -333,7 +336,10 @@ namespace Win7Note
                 }
                 files.Sort(StringComparer.OrdinalIgnoreCase);
                 foreach (string path in files)
-                    node.Nodes.Add(new TreeNode(Path.GetFileName(path)) { Tag = new NodeInfo(path, false, false), ToolTipText = path });
+                    var fileNode = new TreeNode(Path.GetFileName(path)) { Tag = new NodeInfo(path, false, false), ToolTipText = path };
+                    fileNode.ImageIndex = fileNode.SelectedImageIndex =
+                        Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase) ? TreeIcons.TextFile : TreeIcons.MarkdownFile;
+                    node.Nodes.Add(fileNode);
             }
             catch (Exception ex)
             {
@@ -473,7 +479,7 @@ namespace Win7Note
             try
             {
                 string oldName = Path.GetFileName(info.Path);
-                string name = Microsoft.VisualBasic.Interaction.InputBox("New name:", "Rename", oldName);
+                string name = InputPromptDialog.Ask(this, "Rename", "New name:", oldName, palette);
                 if (string.IsNullOrWhiteSpace(name) || name == oldName) return;
                 name = name.Trim();
                 if (!info.Directory && string.IsNullOrEmpty(Path.GetExtension(name))) name += Path.GetExtension(info.Path);
@@ -561,6 +567,33 @@ namespace Win7Note
             UpdateBacklinks();
         }
 
+        void SetTreeNodeImage(TreeNode node, bool expanded)
+        {
+            NodeInfo info = node == null ? null : node.Tag as NodeInfo;
+            if (info == null || !info.Directory) return;
+            int icon = expanded ? TreeIcons.FolderOpen : TreeIcons.FolderClosed;
+            node.ImageIndex = icon;
+            node.SelectedImageIndex = icon;
+        }
+
+        void OpenFolderInExplorer()
+        {
+            try { Process.Start("explorer.exe", "\"" + settings.NotesFolder + "\""); }
+            catch (Exception ex) { ShowStatusMessage("Could not open Explorer: " + ex.Message); }
+        }
+
+        void OpenCurrentInExplorer()
+        {
+            try
+            {
+                if (current != null && !string.IsNullOrEmpty(current.FilePath))
+                    Process.Start("explorer.exe", "/select,\"" + current.FilePath + "\"");
+                else
+                    OpenFolderInExplorer();
+            }
+            catch (Exception ex) { ShowStatusMessage("Could not open Explorer: " + ex.Message); }
+        }
+
         void OpenSelectedInExplorer()
         {
             try
@@ -577,14 +610,7 @@ namespace Win7Note
         {
             // Collapses to its header when nothing links here, so the outline keeps the space.
             backlinksPanel = new Panel { Dock = DockStyle.Bottom, Height = 32 };
-            backlinksLabel = new Label
-            {
-                Text = "Backlinks",
-                Dock = DockStyle.Top,
-                Height = 32,
-                Padding = new Padding(12, 8, 8, 2),
-                Font = new Font("Segoe UI", 9f, FontStyle.Bold)
-            };
+            backlinksLabel = new SectionHeader(palette) { Text = "Backlinks", Dock = DockStyle.Top };
             backlinksList = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, BorderStyle = BorderStyle.None, Visible = false };
             backlinksList.MouseDoubleClick += delegate { OpenSelectedBacklink(); };
             backlinksPanel.Controls.Add(backlinksList);

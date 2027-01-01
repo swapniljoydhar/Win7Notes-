@@ -37,20 +37,23 @@ namespace Win7Note
 
         void ToggleStartWithWindows()
         {
+            SetStartWithWindows(!StartupRegistrar.IsEnabled());
+        }
+
+        void SetStartWithWindows(bool enabled)
+        {
             try
             {
-                if (startWithWindowsItem.Checked)
-                {
-                    if (!StartupRegistrar.Disable()) throw new IOException("Windows refused to remove the startup entry.");
-                }
-                else StartupRegistrar.Enable(Application.ExecutablePath, dataDirectory);
-                startWithWindowsItem.Checked = !startWithWindowsItem.Checked;
+                if (enabled) StartupRegistrar.Enable(Application.ExecutablePath, dataDirectory);
+                else if (!StartupRegistrar.Disable()) throw new IOException("Windows refused to remove the startup entry.");
+                if (startWithWindowsItem != null) startWithWindowsItem.Checked = enabled;
                 settings.StartupDecided = true;
                 sessionDirty = true;
             }
             catch (Exception ex)
             {
                 MessageBox.Show(this, "Could not update the Windows startup entry.\n\n" + ex.Message, "Startup", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                if (startWithWindowsItem != null) startWithWindowsItem.Checked = StartupRegistrar.IsEnabled();
             }
         }
 
@@ -88,6 +91,7 @@ namespace Win7Note
         {
             floatingBar = new FloatingBar();
             floatingBar.NewNoteClicked = delegate { ShowNewScratch(); };
+            floatingBar.QuickOpenClicked = delegate { ShowQuickOpen(); };
             floatingBar.ToggleWindowClicked = delegate { ToggleMainWindow(); };
             floatingBar.MenuRequested = delegate { trayMenu.Show(Cursor.Position); };
             floatingBar.HideBarClicked = delegate { HideBarToTray(); };

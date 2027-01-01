@@ -15,7 +15,7 @@ A lightweight, native Windows desktop app for novelists: a Win 7-style frameless
 - Automatic unsaved-session restore on restart (crash-proof)
 - Light / Dark / System themes, custom fonts/sizes, word wrap
 - Native Windows spellcheck (F7), conservative autocorrect
-- Fast Find & Replace (Ctrl+F / Ctrl+H), live word/char/selection counts
+- Fast Find & Replace (Ctrl+F / Ctrl+H), Ctrl+P quick open, live word/char/selection counts, typewriter mode
 - Focus mode (Ctrl+Shift+F) and Zen mode (Ctrl+Shift+Z)
 
 **3. Interactive TOC & Hybrid Organization**
@@ -38,6 +38,7 @@ A lightweight, native Windows desktop app for novelists: a Win 7-style frameless
 |----------|--------|
 | `Ctrl+N` | New scratchpad |
 | `Ctrl+O` | Open note |
+| `Ctrl+P` | Quick open note by name (create if missing) |
 | `Ctrl+S` / `Ctrl+Shift+S` | Save / Save as |
 | `Ctrl+Shift+A` | Save all |
 | `Ctrl+W` | Close tab |
@@ -54,6 +55,7 @@ A lightweight, native Windows desktop app for novelists: a Win 7-style frameless
 | `Ctrl++` / `Ctrl+-` | Increase / Decrease font size |
 | `Ctrl+0` | Reset font size |
 | `F9` | Markdown preview |
+| `Ctrl+,` | Settings |
 | `H` (editor unfocused) / `Ctrl+Shift+H` | Toggle privacy blur |
 | `Esc` | Close dialogs/find/privacy blur |
 

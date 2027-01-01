@@ -25,9 +25,11 @@ namespace Win7Note
             var file = new ToolStripMenuItem("&File");
             file.DropDownItems.Add(Item("&New scratchpad", Keys.Control | Keys.N, delegate { NewScratch(""); }));
             file.DropDownItems.Add(Item("&Open...", Keys.Control | Keys.O, delegate { OpenFilesDialog(); }));
+            file.DropDownItems.Add(Item("&Quick open note...", Keys.Control | Keys.P, delegate { ShowQuickOpen(); }));
             recentFilesMenu = new ToolStripMenuItem("&Recent files");
             UpdateRecentFilesMenu();
             file.DropDownItems.Add(recentFilesMenu);
+            file.DropDownItems.Add(Item("Open &notebooks folder in Explorer", Keys.None, delegate { OpenFolderInExplorer(); }));
             file.DropDownItems.Add(Item("Change &notebooks folder...", Keys.None, delegate { ChooseNotesFolder(); }));
             file.DropDownItems.Add(new ToolStripSeparator());
             file.DropDownItems.Add(Item("&Save", Keys.Control | Keys.S, delegate { if (current != null) SaveDocument(current, false); }));
@@ -76,6 +78,7 @@ namespace Win7Note
             });
             tools.DropDownItems.Add(autoCorrectItem);
             tools.DropDownItems.Add(new ToolStripSeparator());
+            tools.DropDownItems.Add(Item("&Settings...", Keys.Control | Keys.Oemcomma, delegate { ShowSettings(); }));
             tools.DropDownItems.Add(Item("&Font and size...", Keys.None, delegate { ChooseFont(); }));
             tools.DropDownItems.Add(Item("&Increase font size", Keys.Control | Keys.Oemplus, delegate { AdjustFont(1f); }));
             tools.DropDownItems.Add(Item("&Decrease font size", Keys.Control | Keys.OemMinus, delegate { AdjustFont(-1f); }));
@@ -136,6 +139,21 @@ namespace Win7Note
                 sessionDirty = true;
             });
             view.DropDownItems.Add(countsItem);
+            toolbarItem = Item("&Toolbar", Keys.None, delegate
+            {
+                settings.ShowToolbar = !settings.ShowToolbar;
+                toolbarItem.Checked = settings.ShowToolbar;
+                if (toolbar != null) toolbar.Visible = settings.ShowToolbar && !settings.ZenMode;
+                sessionDirty = true;
+            });
+            view.DropDownItems.Add(toolbarItem);
+            typewriterItem = Item("&Typewriter mode (centre current line)", Keys.None, delegate
+            {
+                settings.TypewriterMode = !settings.TypewriterMode;
+                typewriterItem.Checked = settings.TypewriterMode;
+                sessionDirty = true;
+            });
+            view.DropDownItems.Add(typewriterItem);
             alwaysOnTopItem = Item("&Always on top", Keys.None, delegate
             {
                 settings.AlwaysOnTop = !settings.AlwaysOnTop;
@@ -184,8 +202,8 @@ namespace Win7Note
             window.DropDownItems.Add(pinnedTabItem);
 
             var help = new ToolStripMenuItem("&Help");
-            help.DropDownItems.Add(Item("&Keyboard shortcuts", Keys.F1, delegate { ShowShortcuts(); }));
-            help.DropDownItems.Add(Item("&About", Keys.None, delegate { ShowAbout(); }));
+            help.DropDownItems.Add(Item("&Keyboard shortcuts", Keys.F1, delegate { using (var dialog = new ShortcutsDialog(palette)) dialog.ShowDialog(this); }));
+            help.DropDownItems.Add(Item("&About", Keys.None, delegate { using (var dialog = new AboutDialog(VersionText(), palette)) dialog.ShowDialog(this); }));
 
             menu.Items.AddRange(new ToolStripItem[] { file, notebook, edit, tools, novel, view, window, help });
             MainMenuStrip = menu;
@@ -235,6 +253,7 @@ namespace Win7Note
 
         void ApplyZenFocusMode()
         {
+            if (toolbar != null) toolbar.Visible = settings.ShowToolbar && !settings.ZenMode;
             if (!settings.ZenMode && FormBorderStyle == FormBorderStyle.None)
                 WindowState = preZenWindowState;
             if (settings.ZenMode)
@@ -263,76 +282,130 @@ namespace Win7Note
             }
         }
 
-        void ShowShortcuts()
+
+        ToolStripButton AddToolbarButton(string text, string toolTip, EventHandler action)
         {
-            MessageBox.Show(this,
-                "Win7Note Keyboard Shortcuts\n\n" +
-                "Tabs & Files:\n" +
-                "  Ctrl+N         New scratchpad\n" +
-                "  Ctrl+O         Open note\n" +
-                "  Ctrl+S         Save\n" +
-                "  Ctrl+Shift+S   Save as\n" +
-                "  Ctrl+Shift+A   Save all\n" +
-                "  Ctrl+W         Close tab\n" +
-                "  Ctrl+Tab       Next tab\n" +
-                "  Ctrl+Shift+Tab Previous tab\n" +
-                "  Ctrl+Shift+P   Pin/unpin tab\n\n" +
-                "Editing:\n" +
-                "  Ctrl+Z / Ctrl+Y  Undo / Redo\n" +
-                "  Ctrl+X / C / V   Cut / Copy / Paste\n" +
-                "  Ctrl+A           Select all\n" +
-                "  Ctrl+Plus/Minus  Font size\n" +
-                "  Ctrl+0           Reset font size\n\n" +
-                "Search:\n" +
-                "  Ctrl+F           Find\n" +
-                "  Ctrl+H           Replace\n" +
-                "  F3 / Shift+F3    Next / Previous match\n" +
-                "  Ctrl+G           Global search\n" +
-                "  F7               Spell check\n" +
-                "  F9               Markdown preview (safe rendered view)\n\n" +
-                "Navigation:\n" +
-                "  Ctrl+B           Toggle sidebar\n" +
-                "  Ctrl+Shift+F     Focus mode (hide sidebar)\n" +
-                "  Ctrl+Shift+Z     Zen mode (fullscreen)\n" +
-                "  F5               Refresh notebooks\n" +
-                "  Ctrl+T           Tags editor\n\n" +
-                "Novel tools:\n" +
-                "  Novel menu       Beat-sheet templates, character sheets, revision checklist\n" +
-                "  Ctrl+Shift+B     One-click backup of the notebooks folder\n" +
-                "  Status bar       Click word target to change it; click Sprint to start/pause,\n" +
-                "                   right-click Sprint to pick 10–60 minutes\n" +
-                "  Ctrl+Shift+H     Privacy blur (or press H when the editor is not focused)\n" +
-                "  H / Esc          Return from privacy blur\n\n" +
-                "Other:\n" +
-                "  F1               This help\n" +
-                "  Esc              Close dialogs/find\n" +
-                "  Double-click [[link]] to follow or create a wiki link",
-                "Keyboard Shortcuts", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            var button = new ToolStripButton(text)
+            {
+                ToolTipText = toolTip,
+                DisplayStyle = ToolStripItemDisplayStyle.Text,
+                Padding = new Padding(6, 2, 6, 2),
+                Margin = new Padding(1, 0, 1, 0)
+            };
+            button.Click += action;
+            toolbar.Items.Add(button);
+            return button;
+        }
+
+        void BuildToolbar()
+        {
+            toolbar = new ToolStrip
+            {
+                GripStyle = ToolStripGripStyle.Hidden,
+                Padding = new Padding(6, 3, 6, 3),
+                CanOverflow = true
+            };
+            AddToolbarButton("New", "New scratchpad (Ctrl+N)", delegate { NewScratch(""); });
+            AddToolbarButton("Open", "Open note (Ctrl+O)", delegate { OpenFilesDialog(); });
+            AddToolbarButton("Save", "Save (Ctrl+S)", delegate { if (current != null) SaveDocument(current, false); });
+            toolbar.Items.Add(new ToolStripSeparator());
+            AddToolbarButton("Quick Open", "Quick open by name — creates it if missing (Ctrl+P)", delegate { ShowQuickOpen(); });
+            AddToolbarButton("Find", "Find (Ctrl+F)", delegate { ShowFind(false); });
+            var templatesButton = new ToolStripDropDownButton("Templates", null, "New from novel template")
+            {
+                DisplayStyle = ToolStripItemDisplayStyle.Text,
+                Padding = new Padding(6, 2, 6, 2),
+                Margin = new Padding(1, 0, 1, 0)
+            };
+            foreach (NoteTemplate template in NoteTemplates.All())
+            {
+                NoteTemplate captured = template;
+                templatesButton.DropDownItems.Add(Item(captured.Name, Keys.None, delegate { CreateFromTemplate(captured); }));
+            }
+            toolbar.Items.Add(templatesButton);
+            toolbar.Items.Add(new ToolStripSeparator());
+            AddToolbarButton("Preview", "Markdown preview (F9)", delegate { ShowMarkdownPreview(); });
+            toolbarZenButton = AddToolbarButton("Zen", "Zen mode — fullscreen minimal (Ctrl+Shift+Z)", delegate { ToggleZenMode(); });
+            toolbar.Items.Add(new ToolStripSeparator());
+            AddToolbarButton("Settings", "Settings (Ctrl+,)", delegate { ShowSettings(); });
+        }
+
+        void ShowQuickOpen()
+        {
+            if (!Visible) ShowMainWindow();
+            string root = PathSafety.NormalizeRoot(settings.NotesFolder);
+            if (root.Length == 0) return;
+            using (var dialog = new QuickOpenDialog(root, palette))
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                if (!string.IsNullOrEmpty(dialog.SelectedPath))
+                {
+                    OpenFile(dialog.SelectedPath);
+                    return;
+                }
+                if (!string.IsNullOrEmpty(dialog.CreateTitle))
+                {
+                    string safe = PathSafety.SafeFileName(dialog.CreateTitle.Trim() + ".md");
+                    if (safe == null)
+                    {
+                        ShowStatusMessage("'" + dialog.CreateTitle + "' is not a valid note name.");
+                        return;
+                    }
+                    try
+                    {
+                        string path = UniquePath(root, Path.GetFileNameWithoutExtension(safe), ".md");
+                        if (!PathSafety.IsWithin(root, path, false)) return;
+                        SessionStore.WriteAtomic(path, "# " + Path.GetFileNameWithoutExtension(safe) + "\n\n");
+                        RefreshTree();
+                        OpenFile(path);
+                    }
+                    catch (Exception ex) { ShowStatusMessage("Could not create note: " + ex.Message); }
+                }
+            }
+        }
+
+        void ShowSettings()
+        {
+            using (var dialog = new SettingsDialog(settings, palette, StartupRegistrar.IsEnabled()))
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                bool folderChanged = !string.Equals(dialog.NotesFolderValue ?? "", settings.NotesFolder ?? "", StringComparison.OrdinalIgnoreCase);
+                settings.Theme = dialog.ThemeValue;
+                settings.WordWrap = dialog.WordWrapValue;
+                settings.ShowCounts = dialog.ShowCountsValue;
+                settings.TypewriterMode = dialog.TypewriterModeValue;
+                settings.AutoCorrect = dialog.AutoCorrectValue;
+                settings.ShowToolbar = dialog.ShowToolbarValue;
+                settings.CloseToTray = dialog.CloseToTrayValue;
+                settings.WordTarget = dialog.WordTargetValue;
+                settings.SprintMinutes = SprintClock.ClampMinutes(dialog.SprintMinutesValue);
+                if (!string.IsNullOrWhiteSpace(dialog.NotesFolderValue)) settings.NotesFolder = dialog.NotesFolderValue;
+                if (dialog.SelectedFont != null)
+                {
+                    Font old = editor.Font;
+                    editor.Font = dialog.SelectedFont;
+                    dialog.ReleaseFont();
+                    old.Dispose();
+                }
+                editor.WordWrap = settings.WordWrap;
+                if (dialog.StartWithWindowsValue != StartupRegistrar.IsEnabled())
+                    SetStartWithWindows(dialog.StartWithWindowsValue);
+                if (folderChanged)
+                {
+                    try { Directory.CreateDirectory(settings.NotesFolder); } catch { }
+                    RefreshTree();
+                }
+                ApplyTheme();
+                UpdateStatus();
+                sessionDirty = true;
+            }
         }
 
         static string VersionText()
         {
             var version = typeof(NoteWindow).Assembly.GetName().Version;
-            return version == null ? "2.0.0" : version.ToString();
+            return version == null ? "2.1.0" : version.ToString();
         }
 
-        void ShowAbout()
-        {
-            MessageBox.Show(this,
-                "Win7Note — lean desktop writing gadget and TOC notepad for novelists\n\n" +
-                "Version " + VersionText() + "\n\n" +
-                "Features:\n" +
-                "• Frameless desktop gadget bar with snapping, topmost toggle and tray docking\n" +
-                "• Tabs with atomic session recovery\n" +
-                "• Markdown TOC with instant click-to-jump\n" +
-                "• Real nested folders, [[wiki links]], #tags, backlinks, global search\n" +
-                "• Beat-sheet templates, character sheets, 5-pass revision checklist\n" +
-                "• Word target and 10–60 minute sprint timer in the status bar\n" +
-                "• One-click backup, privacy blur, safe Markdown preview\n" +
-                "• Light/Dark/System themes, native spellcheck, focus & zen modes\n\n" +
-                "Built with .NET Framework — fully offline, no telemetry\n" +
-                "© 2026",
-                "About Win7Note", MessageBoxButtons.OK, MessageBoxIcon.Information);
-        }
     }
 }

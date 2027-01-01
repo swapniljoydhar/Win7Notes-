@@ -13,7 +13,6 @@ namespace Win7Note
     {
         public static readonly Regex Pattern = new Regex(@"\[\[([^\[\]\r\n]+)\]\]", RegexOptions.Compiled);
         static readonly string[] NoteExtensions = { ".md", ".markdown", ".txt" };
-        static readonly string[] SkippedDirectories = { ".git", ".svn", ".vs", ".idea", "node_modules" };
 
         public static string NormalizeTarget(string raw)
         {
@@ -90,10 +89,7 @@ namespace Win7Note
                 {
                     if (PathSafety.IsReparsePoint(child)) continue;
                     string name = Path.GetFileName(child);
-                    bool skip = false;
-                    foreach (string skipped in SkippedDirectories)
-                        if (string.Equals(name, skipped, StringComparison.OrdinalIgnoreCase)) { skip = true; break; }
-                    if (!skip) queue.Enqueue(child);
+                    if (!PathSafety.IsSkippedDirectory(name)) queue.Enqueue(child);
                 }
             }
             return null;

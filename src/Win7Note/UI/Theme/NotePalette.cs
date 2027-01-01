@@ -16,6 +16,8 @@ namespace Win7Note
         public Color Border;
         public Color Hover;
         public Color Selected;
+        public Color AccentSoft;
+        public Color Fault;
 
         // One warm neutral ramp (cream paper and warm stone in light; warm ink in dark)
         // with a single amber accent. Nothing else carries hue.
@@ -32,7 +34,9 @@ namespace Win7Note
                 Accent = Color.FromArgb(224, 165, 78),
                 Border = Color.FromArgb(59, 54, 47),
                 Hover = Color.FromArgb(48, 44, 39),
-                Selected = Color.FromArgb(66, 56, 42)
+                Selected = Color.FromArgb(66, 56, 42),
+                AccentSoft = Color.FromArgb(74, 62, 38),
+                Fault = Color.FromArgb(224, 138, 117)
             } : new NotePalette
             {
                 Dark = false,
@@ -44,7 +48,9 @@ namespace Win7Note
                 Accent = Color.FromArgb(154, 90, 16),
                 Border = Color.FromArgb(214, 206, 189),
                 Hover = Color.FromArgb(234, 228, 213),
-                Selected = Color.FromArgb(237, 225, 198)
+                Selected = Color.FromArgb(237, 225, 198),
+                AccentSoft = Color.FromArgb(242, 229, 190),
+                Fault = Color.FromArgb(179, 64, 46)
             };
         }
 

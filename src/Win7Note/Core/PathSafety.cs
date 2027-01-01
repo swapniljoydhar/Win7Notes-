@@ -64,6 +64,17 @@ namespace Win7Note
             return name;
         }
 
+        // Tool/VCS folders that never contain notes; shared by tree, wiki links, backup and quick open.
+        public static bool IsSkippedDirectory(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return false;
+            return string.Equals(name, ".git", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, ".svn", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, ".vs", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, ".idea", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, "node_modules", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool IsReparsePoint(string path)
         {
             try { return (File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0; }

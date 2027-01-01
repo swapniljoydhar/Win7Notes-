@@ -11,7 +11,6 @@ namespace Win7Note
 {
     public static class BackupService
     {
-        static readonly string[] SkippedDirectories = { ".git", ".svn", ".vs", ".idea", "node_modules" };
 
         public static string BackupDirectory(string dataDirectory)
         {
@@ -90,10 +89,7 @@ namespace Win7Note
                 if (PathSafety.IsReparsePoint(child)) continue;
                 if (!string.IsNullOrEmpty(skipDirectory) && string.Equals(Path.GetFullPath(child), skipDirectory, StringComparison.OrdinalIgnoreCase)) continue;
                 string name = Path.GetFileName(child);
-                bool skip = false;
-                foreach (string skipped in SkippedDirectories)
-                    if (string.Equals(name, skipped, StringComparison.OrdinalIgnoreCase)) { skip = true; break; }
-                if (skip) continue;
+                if (PathSafety.IsSkippedDirectory(name)) continue;
                 AddDirectory(archive, child, entryPrefix + "/" + name, skipDirectory, ref count);
             }
         }
