@@ -25,6 +25,7 @@ jobs:
           & ".\tests\Win7Note.SelfTests\bin\Release\net472\Win7Note.SelfTests.exe"
           $code = $LASTEXITCODE
           if (Test-Path $env:WIN7NOTE_TEST_LOG) { Get-Content $env:WIN7NOTE_TEST_LOG }
+          if (Test-Path $env:WIN7NOTE_TEST_LOG) { Select-String -Path $env:WIN7NOTE_TEST_LOG -Pattern '^FAIL' | ForEach-Object { Write-Output ("::error::" + $_.Line.Trim()) } }
           if ($code -ne 0) { exit $code }
 
       - name: Upload self-test log on failure
