@@ -644,7 +644,6 @@ namespace Win7Note
             }
             return null;
         }
-    }
 
         void InvalidateSearchMatches()
         {
@@ -704,5 +703,6 @@ namespace Win7Note
             if (rebuilt) current = backwards ? 0 : -1;
             return backwards ? (current - 1 + count) % count : (current + 1) % count;
         }
+    }
 }
 

@@ -679,7 +679,6 @@ namespace Win7Note
         {
             return PathSafety.IsWithin(settings.NotesFolder, path, false);
         }
-    }
 
         void ExportCurrentAsMarkdown()
         {
@@ -772,5 +771,6 @@ namespace Win7Note
             UpdateRecentFilesMenu();
             sessionDirty = true;
         }
+    }
 }
 
