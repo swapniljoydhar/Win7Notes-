@@ -423,7 +423,7 @@ namespace Win7Note
                 ForeColor = palette.Muted,
                 AutoSize = false,
                 Width = 240,
-                Height = 36,
+                Height = 54,
                 Margin = new Padding(0, 0, 0, 2)
             };
             toolsBody.Controls.Add(zoneProjectText);
@@ -656,6 +656,7 @@ namespace Win7Note
                 }
                 stats = zoneStats;
             }
+            SyncReleaseLog(stats);
             zoneStoryExists = stats != null && stats.HasStoryBible;
             zoneStoryPath = stats == null ? null : stats.StoryBiblePath;
 
@@ -672,7 +673,8 @@ namespace Win7Note
             {
                 projectText = (zoneStoryExists ? "Story Bible ✓" : "Story Bible — not created")
                     + " · " + stats.Chapters.Count + " chapters · " + stats.ChapterWords.ToString("N0") + " words"
-                    + "\navg " + stats.AverageChapterWords.ToString("N0") + " words/ch · latest " + stats.LatestChapterTitle;
+                    + "\navg " + stats.AverageChapterWords.ToString("N0") + " words/ch · latest " + stats.LatestChapterTitle + " · posted " + stats.PostedCount + "/" + stats.Chapters.Count
+                    + (releaseStreakDays > 0 ? "\nrelease streak: " + releaseStreakDays + (releaseStreakDays == 1 ? " day" : " days") : "");
             }
 
             string revisionText;
@@ -749,7 +751,7 @@ namespace Win7Note
                     e.Graphics.DrawLine(pen, check.Left + 6, check.Top + 7, check.Right - 2, check.Top + 2);
                 }
             }
-            TextRenderer.DrawText(e.Graphics, RoutineSchedule.TimeLabel(row.Item), zoneAgendaTimeFont,
+            TextRenderer.DrawText(e.Graphics, RoutineSchedule.OccurrenceTimeLabel(row.Item, row.Occurrence), zoneAgendaTimeFont,
                 new Rectangle(e.Bounds.X + 24, e.Bounds.Y, 52, e.Bounds.Height),
                 palette.Accent, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
             string agendaTitle = row.Item.Title;

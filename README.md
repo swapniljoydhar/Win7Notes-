@@ -25,6 +25,8 @@ A lightweight, native Windows desktop app for novelists: a Win 7-style frameless
 - Writing rhythm: net words written per day, a daily goal + streak and a last-7-days chart in the Writer's Zone
 - Routine sessions: a routine carries a word goal and sprint length, its alarm offers **Start writing** (opens/creates the linked chapter note, starts the sprint, tracks the goal)
 - Webnovel release kit: Writer's Zone manuscript stats (chapter count/words/average/latest), a **Next chapter** button that continues your numbering in the right folder with a hook + posting checklist page, a generated linked **Table of Contents** index, and one-click **Copy for Webnovel** (Ctrl+Alt+C): a body-only rich-text clipboard (HTML for Inkstone + RTF + plain fallback, title heading excluded) plus a separate **Copy chapter title** and an Inkstone author-zone shortcut
+- Release streak: tick **Posted** in a chapter's before-posting checklist (then save) to auto-log the release day and grow your release streak in the Writer's Zone
+- Inkstone-time routines: set a routine's start in GMT+8 and its alarm rings at the matching local time (12:00 Inkstone = 10:00 in Dhaka) everywhere — calendar, zone, status bar and alarm popup
 
 **3. Interactive TOC & Hybrid Organization**
 - Real nested `.md`/`.txt` folders on disk (Notebooks tree)

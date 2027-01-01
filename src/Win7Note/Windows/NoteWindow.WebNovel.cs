@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
@@ -10,6 +11,75 @@ namespace Win7Note
     // copy a chapter as clean plain text for the publisher.
     public sealed partial class NoteWindow
     {
+        Dictionary<string, string> releaseLog;
+        bool releaseLogLoaded;
+        bool releaseLogSyncedOnce;
+        int releaseStreakDays;
+
+        void EnsureReleaseLogLoaded()
+        {
+            if (releaseLogLoaded) return;
+            try { releaseLog = ReleaseLogStore.Load(dataDirectory); }
+            catch { releaseLog = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase); }
+            releaseLogLoaded = true;
+        }
+
+        // Logs newly ticked Posted chapters (dated by the file's last write, so
+        // chapters posted before this feature backfill to their real day) and
+        // recomputes the release streak. Announced once per chapter, only for
+        // ticks made during this session.
+        int SyncReleaseLog(ManuscriptStats stats)
+        {
+            EnsureReleaseLogLoaded();
+            if (stats == null) return releaseStreakDays;
+            try
+            {
+                bool changed = false;
+                string announcedTitle = null;
+                string todayKey = DateTime.Today.ToString("yyyy-MM-dd");
+                foreach (ChapterEntry chapter in stats.Chapters)
+                {
+                    string key = PathSafety.NormalizeRoot(chapter.FullPath);
+                    if (chapter.Posted)
+                    {
+                        if (!releaseLog.ContainsKey(key))
+                        {
+                            string dateKey = todayKey;
+                            try
+                            {
+                                DateTime written = File.GetLastWriteTime(chapter.FullPath);
+                                if (written != DateTime.MinValue) dateKey = written.ToString("yyyy-MM-dd");
+                            }
+                            catch { }
+                            releaseLog[key] = dateKey;
+                            changed = true;
+                            if (releaseLogSyncedOnce && dateKey == todayKey && announcedTitle == null)
+                                announcedTitle = chapter.Title;
+                        }
+                    }
+                    else
+                    {
+                        string logged;
+                        if (releaseLog.TryGetValue(key, out logged) && logged == todayKey)
+                        {
+                            releaseLog.Remove(key);
+                            changed = true;
+                        }
+                    }
+                }
+                if (changed)
+                {
+                    try { ReleaseLogStore.Save(dataDirectory, releaseLog); } catch { }
+                }
+                releaseStreakDays = WritingActivity.StreakFromDates(releaseLog.Values, DateTime.Today);
+                if (announcedTitle != null)
+                    ShowStatusMessage("Posted " + announcedTitle + " logged — release streak " + releaseStreakDays + (releaseStreakDays == 1 ? " day" : " days") + ". Keep the chain going!");
+            }
+            catch { }
+            releaseLogSyncedOnce = true;
+            return releaseStreakDays;
+        }
+
         void CreateNextChapter()
         {
             string root = settings == null ? "" : PathSafety.NormalizeRoot(settings.NotesFolder);

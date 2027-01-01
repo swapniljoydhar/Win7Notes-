@@ -82,7 +82,7 @@ namespace Win7Note
                 + "- [ ] Proofread (F7 spellcheck, then read aloud)\n"
                 + "- [ ] Ends on a hook or question\n"
                 + "- [ ] Chapter title set\n"
-                + "- [ ] Copied for Webnovel (Novel > Copy for Webnovel) + title pasted\n"
+                + "- [ ] Posted on Webnovel (tick after publishing, then save)\n"
                 + "- [ ] Posted / scheduled at release time\n"
                 + "- [ ] Advance chapters still ahead:\n";
         }

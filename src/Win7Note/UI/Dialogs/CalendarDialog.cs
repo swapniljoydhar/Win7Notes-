@@ -92,15 +92,15 @@ namespace Win7Note
             presetPanel.Controls.Add(presetLabel);
             var presetRow = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 22, 0, 0), WrapContents = true, BackColor = this.palette.Panel };
             var morning = MakeButton("Morning pages", false);
-            morning.Click += delegate { AddPreset("Morning pages — 10 minutes of anything", "daily", 0, 8 * 60, 10, 750, 10); };
+            morning.Click += delegate { AddPreset("Morning pages — 10 minutes of anything", "daily", 0, 8 * 60, 10, 750, 10, false); };
             var evening = MakeButton("Evening drafting", false);
-            evening.Click += delegate { AddPreset("Evening drafting session", "daily", 0, 19 * 60, 15, 1000, 25); };
+            evening.Click += delegate { AddPreset("Evening drafting session", "daily", 0, 19 * 60, 15, 1000, 25, false); };
             var weekly = MakeButton("Weekly review (Sun)", false);
-            weekly.Click += delegate { AddPreset("Weekly chapter review", "weekly", RoutineSchedule.MaskFor(DayOfWeek.Sunday), 17 * 60, 60, 0, 0); };
+            weekly.Click += delegate { AddPreset("Weekly chapter review", "weekly", RoutineSchedule.MaskFor(DayOfWeek.Sunday), 17 * 60, 60, 0, 0, false); };
             var release = MakeButton("Release chapter", false);
-            release.Click += delegate { AddPreset("Release chapter", "daily", 0, 12 * 60, 10, 0, 0); };
+            release.Click += delegate { AddPreset("Release chapter", "daily", 0, 12 * 60, 10, 0, 0, true); };
             var ahead = MakeButton("Write ahead (advance)", false);
-            ahead.Click += delegate { AddPreset("Write ahead — advance chapters", "daily", 0, 17 * 60, 15, 2000, 45); };
+            ahead.Click += delegate { AddPreset("Write ahead — advance chapters", "daily", 0, 17 * 60, 15, 2000, 45, false); };
             presetRow.Controls.Add(morning);
             presetRow.Controls.Add(evening);
             presetRow.Controls.Add(weekly);
@@ -217,7 +217,7 @@ namespace Win7Note
             agenda.Invalidate();
         }
 
-        void AddPreset(string title, string kind, int daysMask, int minutes, int lead, int goalWords, int sprintMinutes)
+        void AddPreset(string title, string kind, int daysMask, int minutes, int lead, int goalWords, int sprintMinutes, bool useInkstoneTime)
         {
             var item = new RoutineItem
             {
@@ -229,6 +229,7 @@ namespace Win7Note
                 Enabled = true,
                 GoalWords = goalWords,
                 SprintMinutes = sprintMinutes,
+                UseInkstoneTime = useInkstoneTime,
                 Date = SelectedDate.ToString("yyyy-MM-dd")
             };
             items.Add(item);
@@ -315,7 +316,7 @@ namespace Win7Note
                 }
             }
             Color titleColor = row.Done ? palette.Muted : (item.Enabled ? palette.Text : palette.Muted);
-            string time = RoutineSchedule.TimeLabel(item);
+            string time = RoutineSchedule.OccurrenceTimeLabel(item, row.Occurrence);
             TextRenderer.DrawText(e.Graphics, time, timeFont,
                 new Rectangle(e.Bounds.X + 32, e.Bounds.Y + 3, 64, 16),
                 item.Enabled ? palette.Accent : palette.Muted, TextFormatFlags.Left | TextFormatFlags.NoPrefix);

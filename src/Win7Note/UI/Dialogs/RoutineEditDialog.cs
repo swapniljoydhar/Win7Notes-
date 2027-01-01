@@ -25,6 +25,8 @@ namespace Win7Note
         readonly CheckBox enabledBox;
         readonly TextBox linkedBox;
         readonly CheckBox ensureBox;
+        readonly CheckBox inkstoneBox;
+        readonly Label timeLabel;
         readonly NumericUpDown goalBox;
         readonly NumericUpDown sprintBox;
         readonly string notesRoot;
@@ -114,7 +116,8 @@ namespace Win7Note
             body.Controls.Add(weekdaysPanel);
 
             y += 92;
-            body.Controls.Add(new Label { Text = "Start time", ForeColor = this.palette.Text, AutoSize = true, Location = new Point(0, y) });
+            timeLabel = new Label { Text = source.UseInkstoneTime ? "Start time (Inkstone GMT+8)" : "Start time", ForeColor = this.palette.Text, AutoSize = true, Location = new Point(0, y) };
+            body.Controls.Add(timeLabel);
             allDayBox = new CheckBox
             {
                 Text = "All day (alarm at 09:00 minus the reminder)",
@@ -237,6 +240,18 @@ namespace Win7Note
             body.Controls.Add(sprintBox);
             body.Controls.Add(new Label { Text = "minutes for this routine (0 = my sprint setting)", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(258, sessionY + 34) });
 
+            inkstoneBox = new CheckBox
+            {
+                Text = "Start time is Inkstone time (GMT+8) — alarm rings at the matching local time",
+                Checked = source.UseInkstoneTime,
+                AutoSize = true,
+                ForeColor = this.palette.Text,
+                BackColor = this.palette.Panel,
+                Location = new Point(0, sessionY + 64)
+            };
+            inkstoneBox.CheckedChanged += delegate { timeLabel.Text = inkstoneBox.Checked ? "Start time (Inkstone GMT+8)" : "Start time"; };
+            body.Controls.Add(inkstoneBox);
+
             onceRadio.CheckedChanged += delegate { UpdateKindControls(); };
             dailyRadio.CheckedChanged += delegate { UpdateKindControls(); };
             weeklyRadio.CheckedChanged += delegate { UpdateKindControls(); };
@@ -311,6 +326,7 @@ namespace Win7Note
             item.EnsureLinkedNote = ensureBox.Checked;
             item.GoalWords = (int)goalBox.Value;
             item.SprintMinutes = (int)sprintBox.Value;
+            item.UseInkstoneTime = inkstoneBox.Checked;
             if (item.EnsureLinkedNote && string.IsNullOrWhiteSpace(item.LinkedFile))
             {
                 MessageBox.Show(this, "Ticking 'create the linked note' needs a note path — type one (e.g. Chapters\\Chapter 12.md) or use Pick note… next to the linked-note box.", "New routine", MessageBoxButtons.OK, MessageBoxIcon.Information);

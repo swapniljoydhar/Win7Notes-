@@ -46,6 +46,17 @@ namespace Win7Note
             return streak;
         }
 
+        // Consecutive-day streak over a set of yyyy-MM-dd dates (today may still
+        // be in progress, exactly like Streak above).
+        public static int StreakFromDates(IEnumerable<string> dates, DateTime today)
+        {
+            var byDay = new Dictionary<string, int>();
+            if (dates != null)
+                foreach (string date in dates)
+                    if (!string.IsNullOrWhiteSpace(date)) byDay[date.Trim()] = 1;
+            return Streak(byDay, today, 1);
+        }
+
         // Oldest-first word counts for the last `count` days including today.
         public static List<int> LastDays(IDictionary<string, int> days, DateTime today, int count)
         {

@@ -45,9 +45,9 @@ namespace Win7Note
             return date.Date.AddMinutes(Math.Max(0, minutes));
         }
 
-        public static bool OccursOn(RoutineItem item, DateTime date)
+        static bool RawOccurs(RoutineItem item, DateTime date)
         {
-            if (item == null || !item.Enabled) return false;
+            if (item == null) return false;
             if (item.Kind == "once")
             {
                 DateTime? once = OnceDate(item);
@@ -56,6 +56,34 @@ namespace Win7Note
             if (item.Kind == "daily") return true;
             if (item.Kind == "weekly") return (item.DaysMask & MaskFor(date.DayOfWeek)) != 0;
             return false;
+        }
+
+        // Converts a wall-clock occurrence to the local DateTime it happens at.
+        // Inkstone-time routines store their start as a GMT+8 wall clock, so
+        // 12:00 there rings at the matching local time here.
+        public static DateTime ToLocalOccurrence(RoutineItem item, DateTime occurrenceWall)
+        {
+            if (item == null || !item.UseInkstoneTime) return occurrenceWall;
+            return InkstoneToLocal(occurrenceWall);
+        }
+
+        public static DateTime InkstoneToLocal(DateTime inkstoneWall)
+        {
+            DateTime utc = DateTime.SpecifyKind(inkstoneWall, DateTimeKind.Unspecified).AddHours(-8);
+            DateTime local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), TimeZoneInfo.Local);
+            return DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        }
+
+        public static string OccurrenceTimeLabel(RoutineItem item, DateTime localOccurrence)
+        {
+            if (item == null || item.IsAllDay) return "All day";
+            return localOccurrence.ToString("HH:mm");
+        }
+
+        public static bool OccursOn(RoutineItem item, DateTime date)
+        {
+            if (item == null || !item.Enabled) return false;
+            return OccurrencesBetween(item, date, date).Count > 0;
         }
 
         // Enabled-agnostic occurrence test used for calendar bolding of disabled items.
@@ -73,19 +101,62 @@ namespace Win7Note
         {
             var result = new List<DateTime>();
             if (item == null) return result;
-            DateTime day = fromDate.Date;
-            DateTime last = toDate.Date;
-            while (day <= last)
+            if (!item.UseInkstoneTime)
             {
-                if (OccursOn(item, day)) result.Add(StartOf(item, day));
-                day = day.AddDays(1);
+                DateTime day = fromDate.Date;
+                DateTime last = toDate.Date;
+                while (day <= last)
+                {
+                    if (RawOccurs(item, day)) result.Add(StartOf(item, day));
+                    day = day.AddDays(1);
+                }
+                return result;
             }
+            // Inkstone-time: walk GMT+8 dates around the local range and keep
+            // the occurrences whose converted local time falls inside it.
+            DateTime inkDay = fromDate.Date.AddDays(-2);
+            DateTime inkLast = toDate.Date.AddDays(2);
+            while (inkDay <= inkLast)
+            {
+                if (RawOccurs(item, inkDay))
+                {
+                    DateTime local = ToLocalOccurrence(item, StartOf(item, inkDay));
+                    if (local.Date >= fromDate.Date && local.Date <= toDate.Date) result.Add(local);
+                }
+                inkDay = inkDay.AddDays(1);
+            }
+            result.Sort();
             return result;
         }
 
         public static DateTime? NextOccurrence(RoutineItem item, DateTime from)
         {
             if (item == null) return null;
+            if (item.UseInkstoneTime)
+            {
+                if (item.Kind == "once")
+                {
+                    DateTime? once = OnceDate(item);
+                    if (!once.HasValue) return null;
+                    DateTime localOnce = ToLocalOccurrence(item, StartOf(item, once.Value));
+                    return localOnce >= from ? localOnce : (DateTime?)null;
+                }
+                DateTime best = DateTime.MaxValue;
+                bool found = false;
+                DateTime inkStart = from.Date.AddDays(-2);
+                for (int i = 0; i < 374; i++)
+                {
+                    DateTime day = inkStart.AddDays(i);
+                    if (!RawOccurs(item, day)) continue;
+                    DateTime local = ToLocalOccurrence(item, StartOf(item, day));
+                    if (local >= from && local < best)
+                    {
+                        best = local;
+                        found = true;
+                    }
+                }
+                return found ? best : (DateTime?)null;
+            }
             if (item.Kind == "once")
             {
                 DateTime? once = OnceDate(item);
@@ -126,7 +197,7 @@ namespace Win7Note
             {
                 if (item == null || !item.Enabled) continue;
                 DateTime? next = NextOccurrence(item, from);
-                if (next.HasValue && (!when.HasValue || next.Value < when.Value))
+                if (next.HasValue && (!when.HasValue || next.Value < best.Value))
                 {
                     when = next;
                     bestItem = item;
@@ -151,16 +222,13 @@ namespace Win7Note
         public static string DueAlarmKey(RoutineItem item, DateTime now)
         {
             if (item == null || !item.Enabled || !item.HasReminder) return null;
-            for (int offset = -1; offset <= 1; offset++)
+            foreach (DateTime start in OccurrencesBetween(item, now.Date.AddDays(-2), now.Date.AddDays(2)))
             {
-                DateTime day = now.Date.AddDays(offset);
-                if (!OccursOn(item, day)) continue;
-                DateTime start = StartOf(item, day);
                 DateTime? fire = FireTime(item, start);
                 if (!fire.HasValue) continue;
                 if (now < fire.Value) continue;
                 if (now > start.AddMinutes(15)) continue;
-                if (item.IsDone(day)) continue;
+                if (item.IsDone(start.Date)) continue;
                 string key = AlarmKey(item, start);
                 if (item.FiredKeys != null && item.FiredKeys.Contains(key)) continue;
                 return key;
@@ -243,6 +311,7 @@ namespace Win7Note
             if (item == null) return "";
             var parts = new List<string>();
             if (includeAlarm && item.HasReminder) parts.Add("Alarm: " + LeadLabel(item.ReminderLeadMinutes).ToLowerInvariant());
+            if (item.UseInkstoneTime) parts.Add(item.IsAllDay ? "Inkstone time (GMT+8)" : "Inkstone time " + TimeLabel(item));
             if (item.GoalWords > 0) parts.Add(item.GoalWords.ToString("N0") + "-word goal");
             if (item.SprintMinutes > 0) parts.Add(item.SprintMinutes + "-min sprint");
             if (!string.IsNullOrWhiteSpace(item.LinkedFile))

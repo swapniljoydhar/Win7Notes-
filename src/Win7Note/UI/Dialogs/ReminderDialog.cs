@@ -59,7 +59,7 @@ namespace Win7Note
 
             string when = item.IsAllDay
                 ? "All day today"
-                : "Scheduled " + occurrence.ToString("dddd, MMMM d") + " at " + RoutineSchedule.TimeLabel(item);
+                : "Scheduled " + occurrence.ToString("dddd, MMMM d") + " at " + occurrence.ToString("HH:mm") + (item.UseInkstoneTime ? " your time (Inkstone GMT+8)" : "");
             var whenLabel = new Label
             {
                 Text = when + (item.HasReminder && item.ReminderLeadMinutes > 0 ? "  ·  reminder " + RoutineSchedule.LeadLabel(item.ReminderLeadMinutes).ToLowerInvariant() : ""),

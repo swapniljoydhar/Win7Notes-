@@ -699,6 +699,16 @@ namespace Win7Note
             Assert(!RoutineSchedule.CanStartSession(monday), "A plain routine must not be startable as a session");
             var session = new RoutineItem { Title = "Evening drafting", Kind = "daily", Minutes = 19 * 60, ReminderLeadMinutes = 15, LinkedFile = "Chapters/Chapter 12.md", EnsureLinkedNote = true, GoalWords = 500, SprintMinutes = 25, Enabled = true };
             Assert(RoutineSchedule.CanStartSession(session), "A routine with a goal/link must be startable");
+            var ink = new RoutineItem { Title = "Release chapter", Kind = "daily", Minutes = 12 * 60, ReminderLeadMinutes = 0, Enabled = true, UseInkstoneTime = true };
+            DateTime inkWall = new DateTime(2027, 1, 10, 12, 0, 0);
+            DateTime inkLocal = RoutineSchedule.ToLocalOccurrence(ink, inkWall);
+            Assert(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(inkLocal, DateTimeKind.Unspecified)) == new DateTime(2027, 1, 10, 4, 0, 0, DateTimeKind.Utc), "Inkstone noon (GMT+8) must convert to 04:00 UTC");
+            Assert(RoutineSchedule.OccurrencesBetween(ink, inkLocal.Date, inkLocal.Date).Contains(inkLocal), "Inkstone occurrence must land on its converted local date");
+            Assert(RoutineSchedule.DueAlarmKey(ink, inkLocal) != null, "Inkstone alarm must come due at the converted local time");
+            Assert(RoutineSchedule.DueAlarmKey(ink, inkLocal.AddHours(-1)) == null, "Inkstone alarm must not ring before the converted fire time");
+            Assert(RoutineSchedule.DetailLabel(ink, true).IndexOf("Inkstone time 12:00", StringComparison.Ordinal) >= 0, "Inkstone detail label must name the GMT+8 slot");
+            Assert(RoutineSchedule.OccurrenceTimeLabel(ink, inkLocal) == inkLocal.ToString("HH:mm"), "Occurrence label must show local time");
+            Assert(RoutineSchedule.ToLocalOccurrence(new RoutineItem { Minutes = 12 * 60 }, inkWall) == inkWall, "Local routines must not be converted");
             Assert(RoutineSchedule.GoalPercent(500, 250) == 50 && RoutineSchedule.GoalPercent(500, 900) == 100 && RoutineSchedule.GoalPercent(0, 900) == 0, "Goal percent miscomputed");
             string detail = RoutineSchedule.DetailLabel(session, true);
             Assert(detail.IndexOf("500-word goal", StringComparison.Ordinal) >= 0 && detail.IndexOf("25-min sprint", StringComparison.Ordinal) >= 0 && detail.IndexOf("Chapter 12.md", StringComparison.Ordinal) >= 0 && detail.IndexOf("creates if missing", StringComparison.Ordinal) >= 0, "Routine detail label must mention goal, sprint and linked note, got: " + detail);
@@ -715,7 +725,7 @@ namespace Win7Note
             {
                 var items = new List<RoutineItem>
                 {
-                    new RoutineItem { Title = "Evening drafting", Kind = "daily", Minutes = 19 * 60, ReminderLeadMinutes = 15, GoalWords = 500, SprintMinutes = 25, EnsureLinkedNote = true },
+                    new RoutineItem { Title = "Evening drafting", Kind = "daily", Minutes = 19 * 60, ReminderLeadMinutes = 15, GoalWords = 500, SprintMinutes = 25, EnsureLinkedNote = true, UseInkstoneTime = true },
                     new RoutineItem { Title = "Dentist", Kind = "once", Date = "2027-03-03", Minutes = 10 * 60, ReminderLeadMinutes = 1440, LinkedFile = "Chapters/Chapter 1.md" }
                 };
                 items[0].MarkDone(new DateTime(2027, 1, 1), true);
@@ -725,7 +735,7 @@ namespace Win7Note
                 Assert(loaded[0].Title == "Evening drafting" && loaded[0].Minutes == 19 * 60 && loaded[0].IsDone(new DateTime(2027, 1, 1)), "Daily routine fields/done state did not round trip");
                 Assert(loaded[1].Kind == "once" && loaded[1].Date == "2027-03-03" && loaded[1].ReminderLeadMinutes == 1440, "Once routine fields did not round trip");
                 Assert(loaded[1].LinkedFile == "Chapters/Chapter 1.md", "Linked note path did not round trip");
-                Assert(loaded[0].GoalWords == 500 && loaded[0].SprintMinutes == 25 && loaded[0].EnsureLinkedNote, "Routine session fields did not round trip");
+                Assert(loaded[0].GoalWords == 500 && loaded[0].SprintMinutes == 25 && loaded[0].EnsureLinkedNote && loaded[0].UseInkstoneTime, "Routine session fields did not round trip");
                 Assert(RoutineStore.Load(Path.Combine(root, "missing")).Count == 0, "Missing routines file must load as empty");
             }
             finally
@@ -821,20 +831,21 @@ namespace Win7Note
                 string fifty = "";
                 for (int i = 0; i < 50; i++) fifty += "word ";
                 File.WriteAllText(Path.Combine(root, "Chapters", "Chapter 1.md"), hundred);
-                File.WriteAllText(Path.Combine(root, "Chapters", "Chapter 2.md"), fifty);
+                File.WriteAllText(Path.Combine(root, "Chapters", "Chapter 2.md"), fifty + "\n- [x] Posted\n");
                 File.WriteAllText(Path.Combine(root, "Chapters", "Release notes.md"), fifty);
 
                 ManuscriptStats stats = ManuscriptStats.Compute(root);
                 Assert(stats.Chapters.Count == 2, "Stats must find exactly the chapter files, got " + stats.Chapters.Count);
-                Assert(stats.ChapterWords == 150 && stats.AverageChapterWords == 75, "Chapter words/average miscomputed: " + stats.ChapterWords + "/" + stats.AverageChapterWords);
+                Assert(stats.ChapterWords == 152 && stats.AverageChapterWords == 76, "Chapter words/average miscomputed: " + stats.ChapterWords + "/" + stats.AverageChapterWords);
+                Assert(stats.PostedCount == 1 && stats.Chapters[1].Posted && !stats.Chapters[0].Posted, "Posted checklist detection failed");
                 Assert(stats.LatestChapterNumber == 2 && stats.LatestChapterTitle == "Chapter 2" && stats.NextChapterNumber == 3, "Latest/next chapter miscomputed");
                 Assert(stats.HasStoryBible && stats.CharacterCount == 1, "Story Bible/character detection failed");
                 Assert(ManuscriptStats.ChapterNumber("Chapter 12") == 12 && ManuscriptStats.ChapterNumber("chapter 007") == 7 && ManuscriptStats.ChapterNumber("Chapter") == 0, "Chapter number parsing failed");
                 Assert(ManuscriptStats.IsChapterTitle("Chapter 3") && !ManuscriptStats.IsChapterTitle("Release notes"), "Chapter title detection failed");
 
                 string index = ManuscriptStats.BuildIndexMarkdown(stats);
-                Assert(index.IndexOf("- [[Chapter 1]] — 100 words", StringComparison.Ordinal) >= 0 && index.IndexOf("- [[Chapter 2]] — 50 words", StringComparison.Ordinal) >= 0, "Chapter index must list chapters in order with word counts, got:\n" + index);
-                Assert(index.IndexOf("150 words", StringComparison.Ordinal) >= 0 && index.IndexOf("average 75", StringComparison.Ordinal) >= 0, "Chapter index must carry totals and average");
+                Assert(index.IndexOf("- [[Chapter 1]] — 100 words", StringComparison.Ordinal) >= 0 && index.IndexOf("- [[Chapter 2]] — 52 words", StringComparison.Ordinal) >= 0, "Chapter index must list chapters in order with word counts, got:\n" + index);
+                Assert(index.IndexOf("152 words", StringComparison.Ordinal) >= 0 && index.IndexOf("average 76", StringComparison.Ordinal) >= 0, "Chapter index must carry totals and average");
 
                 string page = NoteTemplates.ChapterPage(3, 2000);
                 Assert(page.StartsWith("# Chapter 3"), "Chapter page must start with its number heading");
@@ -878,6 +889,18 @@ namespace Win7Note
                 Assert(rtf.StartsWith("{\\rtf1"), "RTF flavor must be a full RTF document");
                 Assert(rtf.IndexOf("\\b bold\\b0", StringComparison.Ordinal) >= 0 && rtf.IndexOf("\\i soft\\i0", StringComparison.Ordinal) >= 0, "RTF flavor must preserve bold/italic, got:\n" + rtf);
                 Assert(rtf.IndexOf("Storm", StringComparison.Ordinal) < 0, "RTF body copy must drop the title heading");
+
+                var releaseLog = new Dictionary<string, string>
+                {
+                    { @"C:\Books\Chapters\Chapter 1.md", "2027-01-10" },
+                    { @"C:\Books\Chapters\Chapter 2.md", "2027-01-09" },
+                    { @"C:\Books\Chapters\Chapter 3.md", "2027-01-08" }
+                };
+                ReleaseLogStore.Save(root, releaseLog);
+                Dictionary<string, string> loadedLog = ReleaseLogStore.Load(root);
+                Assert(loadedLog.Count == 3 && loadedLog[@"C:\Books\Chapters\Chapter 2.md"] == "2027-01-09", "Release log must round trip");
+                Assert(WritingActivity.StreakFromDates(loadedLog.Values, new DateTime(2027, 1, 10)) == 3, "Release streak must count consecutive logged days");
+                Assert(WritingActivity.StreakFromDates(loadedLog.Values, new DateTime(2027, 1, 12)) == 0, "Release streak must break after a missed day");
             }
             finally
             {

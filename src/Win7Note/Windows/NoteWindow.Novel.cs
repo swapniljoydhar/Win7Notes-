@@ -41,6 +41,7 @@ namespace Win7Note
             settings.SprintMinutes = SprintClock.ClampMinutes(settings.SprintMinutes);
             if (settings.WordTarget < 0 || settings.WordTarget > 10000000) settings.WordTarget = 50000;
             InitWritingActivity();
+            EnsureReleaseLogLoaded();
 
             privacyOverlay = new Panel
             {

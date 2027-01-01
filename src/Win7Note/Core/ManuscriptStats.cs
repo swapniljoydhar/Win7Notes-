@@ -12,6 +12,7 @@ namespace Win7Note
         public string RelativePath;
         public int Number; // 0 when the title carries no number
         public int Words;
+        public bool Posted;
     }
 
     // Serialized-work statistics for a webnovel manuscript: chapters in reading
@@ -19,6 +20,7 @@ namespace Win7Note
     public sealed class ManuscriptStats
     {
         static readonly Regex ChapterNumberPattern = new Regex(@"^Chapter\s+(\d+)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
+        static readonly Regex PostedPattern = new Regex(@"(?im)^\s*-\s+\[(?:x|X)\]\s+[^\n]*(?:posted|published)\b", RegexOptions.Compiled);
         const long MaxChapterBytes = 10 * 1024 * 1024;
 
         public int FileCount;
@@ -27,6 +29,7 @@ namespace Win7Note
         public string StoryBiblePath;
         public List<ChapterEntry> Chapters = new List<ChapterEntry>();
         public int ChapterWords;
+        public int PostedCount;
         public int AverageChapterWords;
         public int LatestChapterNumber;
         public string LatestChapterTitle;
@@ -73,20 +76,27 @@ namespace Win7Note
                 }
                 if (!IsChapterTitle(entry.Title)) continue;
                 int words = 0;
+                bool posted = false;
                 try
                 {
                     var info = new FileInfo(entry.FullPath);
                     if (info.Exists && info.Length <= MaxChapterBytes)
-                        words = WordCounter.Count(File.ReadAllText(entry.FullPath));
+                    {
+                        string text = File.ReadAllText(entry.FullPath);
+                        words = WordCounter.Count(text);
+                        posted = PostedPattern.IsMatch(text);
+                    }
                 }
                 catch { }
+                if (posted) stats.PostedCount++;
                 stats.Chapters.Add(new ChapterEntry
                 {
                     Title = entry.Title,
                     FullPath = entry.FullPath,
                     RelativePath = entry.RelativePath,
                     Number = ChapterNumber(entry.Title),
-                    Words = words
+                    Words = words,
+                    Posted = posted
                 });
             }
 

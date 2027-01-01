@@ -29,6 +29,9 @@ namespace Win7Note
         public int GoalWords { get; set; }
         // Sprint length for this routine's sessions; 0 = use the global sprint setting.
         public int SprintMinutes { get; set; }
+        // Treat the start time as Inkstone/Webnovel time (fixed GMT+8); alarms
+        // then ring at the matching local time.
+        public bool UseInkstoneTime { get; set; }
         // yyyy-MM-dd dates on which this routine was marked done.
         public List<string> DoneDates { get; set; }
         // Alarm keys already fired (persisted so a restart does not re-ring the same alarm).
@@ -49,6 +52,7 @@ namespace Win7Note
             EnsureLinkedNote = false;
             GoalWords = 0;
             SprintMinutes = 0;
+            UseInkstoneTime = false;
             DoneDates = new List<string>();
             FiredKeys = new List<string>();
         }
@@ -90,6 +94,7 @@ namespace Win7Note
                 EnsureLinkedNote = EnsureLinkedNote,
                 GoalWords = GoalWords,
                 SprintMinutes = SprintMinutes,
+                UseInkstoneTime = UseInkstoneTime,
                 DoneDates = DoneDates == null ? new List<string>() : new List<string>(DoneDates),
                 FiredKeys = FiredKeys == null ? new List<string>() : new List<string>(FiredKeys)
             };
