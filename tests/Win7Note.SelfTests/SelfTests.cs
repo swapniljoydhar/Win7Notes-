@@ -55,7 +55,8 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("Template interlinking to Story Bible", TestTemplateInterlink),
                 new KeyValuePair<string, Action>("Writing activity streaks, totals and store", TestWritingActivity),
                 new KeyValuePair<string, Action>("Webnovel kit: stats, chapter page, posting text", TestWebNovelKit),
-                new KeyValuePair<string, Action>("120k words / 20 tabs stress and instant TOC jump", TestStress120k)
+                new KeyValuePair<string, Action>("120k words / 20 tabs stress and instant TOC jump", TestStress120k),
+                new KeyValuePair<string, Action>("Studio: Patreon stats, planner outline, snapshots, export", TestStudioCore)
             };
             bool passed = true;
             foreach (KeyValuePair<string, Action> test in tests)
@@ -1058,5 +1059,65 @@ namespace Win7Note
                 try { Directory.Delete(root, true); } catch { }
             }
         }
+
+        static void TestStudioCore()
+        {
+            string patronOnly = "- [x] Posted on Patreon early access\n- [ ] Posted on Webnovel\n";
+            Assert(ManuscriptStats.IsPatreonPostedText(patronOnly), "patreon tick must be detected");
+            Assert(!ManuscriptStats.IsPostedText(patronOnly), "patreon tick must not count as webnovel posted");
+            Assert(!ManuscriptStats.IsPatreonPostedText("- [x] Posted on Webnovel (tick after publishing, then save)\n"), "webnovel tick must not count as patreon");
+
+            string root = TempDirectory("studio");
+            try
+            {
+                string volOne = Path.Combine(root, "Volume 1");
+                Directory.CreateDirectory(volOne);
+                string ch1 = Path.Combine(volOne, "Chapter 1.md");
+                string ch2 = Path.Combine(root, "Chapter 2.md");
+                File.WriteAllText(ch1, "# Chapter 1 — Start\n\nOpening line of the opening.\n\n## Scene A\n\n> The rain had stopped.\n\nMore prose here for scene A.\n\n## Scene B\n\nClosing beat of the chapter.\n", new UTF8Encoding(false));
+                File.WriteAllText(ch2, "# Chapter 2 — Turn\n\n- [x] Posted on Patreon early access\n- [x] Posted on Webnovel\n\nBody words follow here now.\n", new UTF8Encoding(false));
+
+                ManuscriptStats stats = ManuscriptStats.Compute(root);
+                Assert(stats.Chapters.Count == 2, "studio chapter count wrong: " + stats.Chapters.Count);
+                Assert(stats.PatreonCount == 1, "patron count wrong: " + stats.PatreonCount);
+                Assert(stats.PostedCount == 1, "posted count wrong: " + stats.PostedCount);
+                Assert(stats.PatronLead == 0, "patron lead should be zero: " + stats.PatronLead);
+                Assert(stats.WrittenAhead == 0, "written ahead should be 0 when the latest chapter is posted: " + stats.WrittenAhead);
+
+                ManuscriptOutline outline = ManuscriptOutline.Build(root);
+                Assert(outline.Chapters.Count == 2, "outline chapters wrong: " + outline.Chapters.Count);
+                Assert(outline.Volumes.Count >= 1, "outline volumes missing");
+                OutlineChapter first = outline.Chapters[0];
+                Assert(first.Scenes.Count == 2, "outline scenes wrong: " + first.Scenes.Count);
+                Assert(first.Scenes[0].Synopsis != null && first.Scenes[0].Synopsis.Contains("rain"), "scene synopsis should come from the quote");
+                Assert(first.Synopsis != null && first.Synopsis.Contains("Opening line"), "chapter synopsis fallback wrong: " + first.Synopsis);
+                Assert(first.Words > 0, "outline words must be positive");
+                Assert(first.Scenes[0].HeadingIndex == 1, "scene heading index wrong: " + first.Scenes[0].HeadingIndex);
+
+                string stamp = new DateTime(2026, 12, 20, 8, 30, 0).ToString("yyyyMMdd-HHmmss");
+                string snapPath = Snapshots.Write(root, "Chapter 1", File.ReadAllText(ch1), new DateTime(2026, 12, 20, 8, 30, 0));
+                Assert(File.Exists(snapPath), "snapshot file must be written");
+                Assert(snapPath.Contains(".snapshots"), "snapshot must live in .snapshots");
+                Assert(snapPath.Contains(stamp), "snapshot filename must carry the timestamp");
+                Assert(Snapshots.ListForChapter(root, "Chapter 1").Count == 1, "snapshot list should have one entry");
+                string collided = Snapshots.Write(root, "Chapter 1", "second copy", new DateTime(2026, 12, 20, 8, 30, 0));
+                Assert(collided != snapPath && File.Exists(collided), "snapshot collision must increment");
+                Assert(Snapshots.ListForChapter(root, "Chapter 1").Count == 2, "snapshot list should have two entries");
+                Assert(Snapshots.SanitizeTitle(@"..\evil..\x").IndexOf("..") < 0, "snapshot title must be sanitized");
+
+                string md = ManuscriptExport.BuildMarkdown("My Book", new[] { new ChapterExportItem { Title = "Chapter 1 — Start", Number = 1, Text = File.ReadAllText(ch1) } });
+                Assert(md.Contains("# Chapter 1 — Start") && md.Contains("Scene A"), "markdown export wrong");
+                string txt = ManuscriptExport.BuildPlainText("My Book", new[] { new ChapterExportItem { Title = "Chapter 1 — Start", Number = 1, Text = File.ReadAllText(ch1) } });
+                Assert(txt.Contains("Opening line") && txt.Contains("Scene A"), "plain export wrong");
+                string html = ManuscriptExport.BuildHtml("My Book", new[] { new ChapterExportItem { Title = "Chapter 1 — Start", Number = 1, Text = File.ReadAllText(ch1) } });
+                Assert(html.Contains("<h1>") && html.Contains("Scene A") && !html.Contains("<<"), "html export wrong");
+                Assert(ManuscriptExport.StripChapterHeading("# Chapter 7 — X\n\nBody") == "\n\nBody", "export must strip the chapter heading");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
     }
 }

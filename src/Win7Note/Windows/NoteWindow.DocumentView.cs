@@ -22,6 +22,8 @@ namespace Win7Note
         readonly List<int> docMap = new List<int>();
         readonly Dictionary<int, int> headingDocPos = new Dictionary<int, int>();
         readonly Dictionary<string, Font> docFonts = new Dictionary<string, Font>();
+        int fadeParaStart = -1;
+        int fadeParaEnd = -1;
         Font tocBoldFont;
 
         static readonly Regex DocFence = new Regex(@"^ {0,3}(`{3,}|~{3,})", RegexOptions.Compiled);
@@ -191,6 +193,7 @@ namespace Win7Note
             if (editor != null && !loadingEditor && editor.SelectionStart != srcPos)
                 editor.Select(srcPos, 0);
             UpdateDocOutlineCurrent(srcPos);
+            ApplyParagraphFade(srcPos);
         }
 
         void DrawDocOutlineItem(object sender, DrawItemEventArgs e)
@@ -430,9 +433,86 @@ namespace Win7Note
                 DocAppend("\n", new[] { newlineSrc }, baseFont, baseColor, Color.Empty, false, align, indent, 0, 0);
         }
 
+        // FocusWriter-style fade: paragraphs away from the caret dim to the
+        // muted color in document view. Ranges are source blocks between blank
+        // lines; rendered runs are recolored via docMap, caret restored after.
+        void ApplyParagraphFade(int sourcePos)
+        {
+            if (settings == null || !settings.FadeOtherParagraphs || docView == null || editor == null || palette == null) return;
+            try
+            {
+                string text = editor.Text ?? "";
+                int foundStart = -1;
+                int foundEnd = -1;
+                int pos = 0;
+                int paraStart = 0;
+                bool inPara = false;
+                foreach (string raw in text.Split('\n'))
+                {
+                    int lineStart = pos;
+                    pos += raw.Length + 1;
+                    string line = (raw ?? "").TrimEnd('\r');
+                    if (line.Trim().Length == 0)
+                    {
+                        if (inPara && sourcePos >= paraStart && sourcePos < lineStart)
+                        {
+                            foundStart = paraStart;
+                            foundEnd = lineStart;
+                            break;
+                        }
+                        inPara = false;
+                    }
+                    else if (!inPara)
+                    {
+                        inPara = true;
+                        paraStart = lineStart;
+                    }
+                }
+                if (foundStart < 0 && inPara && sourcePos >= paraStart)
+                {
+                    foundStart = paraStart;
+                    foundEnd = text.Length;
+                }
+                if (foundStart < 0)
+                {
+                    foundStart = Math.Max(0, Math.Min(text.Length, sourcePos));
+                    foundEnd = foundStart;
+                }
+                if (foundStart == fadeParaStart && foundEnd == fadeParaEnd) return;
+                fadeParaStart = foundStart;
+                fadeParaEnd = foundEnd;
+
+                int caret = docView.SelectionStart;
+                int caretLength = docView.SelectionLength;
+                bool wasSync = docSync;
+                docSync = true;
+                try
+                {
+                    int i = 0;
+                    while (i < docMap.Count)
+                    {
+                        bool current = docMap[i] >= foundStart && docMap[i] < foundEnd;
+                        int j = i + 1;
+                        while (j < docMap.Count && ((docMap[j] >= foundStart && docMap[j] < foundEnd) == current)) j++;
+                        docView.Select(i, j - i);
+                        docView.SelectionColor = current ? palette.Text : palette.Muted;
+                        i = j;
+                    }
+                }
+                finally
+                {
+                    docView.Select(caret, caretLength);
+                    docSync = wasSync;
+                }
+            }
+            catch { try { docSync = false; } catch { } }
+        }
+
         void RenderDocumentView()
         {
             if (docView == null || editor == null || palette == null) return;
+            fadeParaStart = -1;
+            fadeParaEnd = -1;
             docRendering = true;
             try
             {
@@ -692,6 +772,7 @@ namespace Win7Note
                 if (tocEntries.Count == 0) docOutline.Items.Add("(no headings — add # Title lines)");
                 docOutline.EndUpdate();
                 docView.Select(0, 0);
+                ApplyParagraphFade(editor.SelectionStart);
             }
             finally
             {

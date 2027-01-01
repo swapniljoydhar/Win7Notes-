@@ -68,7 +68,8 @@ namespace Win7Note
         public static bool IsSkippedDirectory(string name)
         {
             if (string.IsNullOrEmpty(name)) return false;
-            return string.Equals(name, ".git", StringComparison.OrdinalIgnoreCase)
+            return string.Equals(name, ".snapshots", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(name, ".git", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(name, ".svn", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(name, ".vs", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(name, ".idea", StringComparison.OrdinalIgnoreCase)

@@ -27,6 +27,10 @@ A lightweight, native Windows desktop app for novelists: a Win 7-style frameless
 - Webnovel release kit: Writer's Zone manuscript stats (chapter count/words/average/latest), a **Next chapter** button that continues your numbering in the right folder with a hook + posting checklist page, a generated linked **Table of Contents** index, and one-click **Copy for Webnovel** (Ctrl+Alt+C): a body-only rich-text clipboard (HTML for Inkstone + RTF + plain fallback, title heading excluded) plus a separate **Copy chapter title** and an Inkstone author-zone shortcut
 - Release streak: tick **Posted** in a chapter's before-posting checklist (then save) to auto-log the release day and grow your release streak in the Writer's Zone
 - Inkstone-time routines: set a routine's start in GMT+8 and its alarm rings at the matching local time (12:00 Inkstone = 10:00 in Dhaka) everywhere — calendar, zone, status bar and alarm popup
+- Novel planner (Novel menu): Scrivener-style binder (volumes → chapters → scenes with word counts, posting status and synopses) plus a corkboard of chapter cards — double-click to jump to a chapter or scene
+- Chapter snapshots: point-in-time copies under `.snapshots\`, restored with an auto-snapshot safety copy; Export manuscript compiles the whole book to Markdown, HTML or plain text
+- Patreon early access done properly: chapter template tick + Ctrl+Alt+P rich copy, patron-lead tracking ("patrons +N") in the Writer's Zone, and a "Patreon early chapter" calendar preset
+- FocusWriter Zen: entering Zen turns on typewriter mode; document view can fade every paragraph except the one being written (View menu)
 
 **3. Interactive TOC & Hybrid Organization**
 - Real nested `.md`/`.txt` folders on disk (Notebooks tree)

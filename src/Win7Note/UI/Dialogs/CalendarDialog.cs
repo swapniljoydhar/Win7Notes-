@@ -88,7 +88,7 @@ namespace Win7Note
             body.Panel1.Controls.Add(leftButtons);
 
             var presetLabel = new Label { Text = "Writer presets:", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(10, 0) };
-            var presetPanel = new Panel { Dock = DockStyle.Top, Height = 150, Padding = new Padding(8, 4, 8, 6), BackColor = this.palette.Panel };
+            var presetPanel = new Panel { Dock = DockStyle.Top, Height = 186, Padding = new Padding(8, 4, 8, 6), BackColor = this.palette.Panel };
             presetPanel.Controls.Add(presetLabel);
             var presetRow = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 22, 0, 0), WrapContents = true, BackColor = this.palette.Panel };
             var morning = MakeButton("Morning pages", false);
@@ -101,11 +101,14 @@ namespace Win7Note
             release.Click += delegate { AddPreset("Release chapter", "daily", 0, 12 * 60, 10, 0, 0, true); };
             var ahead = MakeButton("Write ahead (advance)", false);
             ahead.Click += delegate { AddPreset("Write ahead — advance chapters", "daily", 0, 17 * 60, 15, 2000, 45, false); };
+            var patreonEarly = MakeButton("Patreon early chapter", false);
+            patreonEarly.Click += delegate { AddPreset("Patreon early-access chapter", "daily", 0, 18 * 60, 10, 0, 0, false); };
             presetRow.Controls.Add(morning);
             presetRow.Controls.Add(evening);
             presetRow.Controls.Add(weekly);
             presetRow.Controls.Add(release);
             presetRow.Controls.Add(ahead);
+            presetRow.Controls.Add(patreonEarly);
             presetPanel.Controls.Add(presetRow);
             body.Panel1.Controls.Add(presetPanel);
 

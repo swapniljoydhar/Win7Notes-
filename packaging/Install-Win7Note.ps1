@@ -20,7 +20,7 @@ $ErrorActionPreference = "Stop"
 
 $AppName = "Win7Note"
 $ExeName = "Win7Note.exe"
-$Version = "2.8.0"  # fallback; refreshed from the exe FileVersion at install time
+$Version = "2.9.0"  # fallback; refreshed from the exe FileVersion at install time
 $Publisher = "Win7Note"
 
 # Determine install directory

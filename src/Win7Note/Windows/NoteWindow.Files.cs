@@ -323,7 +323,7 @@ namespace Win7Note
                             string.Equals(dirName, ".git", StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(dirName, ".svn", StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(dirName, ".vs", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(dirName, ".idea", StringComparison.OrdinalIgnoreCase)) continue;
+                            string.Equals(dirName, ".idea", StringComparison.OrdinalIgnoreCase) || string.Equals(dirName, ".snapshots", StringComparison.OrdinalIgnoreCase)) continue;
                         node.Nodes.Add(CreateDirectoryNode(directory, false));
                     }
                     catch { }

@@ -423,7 +423,7 @@ namespace Win7Note
                 ForeColor = palette.Muted,
                 AutoSize = false,
                 Width = 240,
-                Height = 54,
+                Height = 68,
                 Margin = new Padding(0, 0, 0, 2)
             };
             toolsBody.Controls.Add(zoneProjectText);
@@ -450,6 +450,11 @@ namespace Win7Note
             indexButton.Margin = new Padding(0, 0, 0, 4);
             indexButton.Click += delegate { UpdateChapterIndex(); };
             toolsBody.Controls.Add(indexButton);
+            var plannerButton = MakeZoneButton("Novel planner (binder)", false);
+            plannerButton.Width = 240;
+            plannerButton.Margin = new Padding(0, 0, 0, 4);
+            plannerButton.Click += delegate { OpenNovelPlanner(); };
+            toolsBody.Controls.Add(plannerButton);
             var postingButton = MakeZoneButton("Copy for Webnovel (body only)", false);
             postingButton.Width = 240;
             postingButton.Margin = new Padding(0, 0, 0, 4);
@@ -460,6 +465,11 @@ namespace Win7Note
             titleButton.Margin = new Padding(0, 0, 0, 4);
             titleButton.Click += delegate { CopyChapterTitle(); };
             toolsBody.Controls.Add(titleButton);
+            var patreonButton = MakeZoneButton("Copy for Patreon (early access)", false);
+            patreonButton.Width = 240;
+            patreonButton.Margin = new Padding(0, 0, 0, 4);
+            patreonButton.Click += delegate { CopyChapterForPatreon(); };
+            toolsBody.Controls.Add(patreonButton);
             var authorButton = MakeZoneButton("Open Webnovel author zone", false);
             authorButton.Width = 240;
             authorButton.Margin = new Padding(0, 0, 0, 8);
@@ -673,7 +683,7 @@ namespace Win7Note
             {
                 projectText = (zoneStoryExists ? "Story Bible ✓" : "Story Bible — not created")
                     + " · " + stats.Chapters.Count + " chapters · " + stats.ChapterWords.ToString("N0") + " words"
-                    + "\navg " + stats.AverageChapterWords.ToString("N0") + " words/ch · latest " + stats.LatestChapterTitle + " · posted " + stats.PostedCount + "/" + stats.Chapters.Count
+                    + "\navg " + stats.AverageChapterWords.ToString("N0") + " words/ch · latest " + stats.LatestChapterTitle + " · posted " + stats.PostedCount + "/" + stats.Chapters.Count + (stats.PatronLead > 0 ? " · patrons +" + stats.PatronLead : "") + (stats.WrittenAhead > 0 ? " · ahead " + stats.WrittenAhead : "")
                     + (releaseStreakDays > 0 ? "\nrelease streak: " + releaseStreakDays + (releaseStreakDays == 1 ? " day" : " days") : "");
             }
 

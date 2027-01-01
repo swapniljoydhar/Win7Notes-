@@ -13,6 +13,7 @@ namespace Win7Note
         public int Number; // 0 when the title carries no number
         public int Words;
         public bool Posted;
+        public bool PatreonPosted;
     }
 
     // Serialized-work statistics for a webnovel manuscript: chapters in reading
@@ -20,7 +21,18 @@ namespace Win7Note
     public sealed class ManuscriptStats
     {
         static readonly Regex ChapterNumberPattern = new Regex(@"^Chapter\s+(\d+)\b", RegexOptions.Compiled | RegexOptions.IgnoreCase);
-        static readonly Regex PostedPattern = new Regex(@"(?im)^\s*-\s+\[(?:x|X)\]\s+[^\n]*(?:posted|published)\b", RegexOptions.Compiled);
+        static readonly Regex PostedPattern = new Regex(@"(?im)^\s*-\s+\[(?:x|X)\]\s+(?![^\n]*patreon)[^\n]*(?:posted|published)\b", RegexOptions.Compiled);
+        static readonly Regex PatreonPostedPattern = new Regex(@"(?im)^\s*-\s+\[(?:x|X)\]\s+[^\n]*patreon[^\n]*(?:posted|published|early)\b", RegexOptions.Compiled);
+
+        public static bool IsPostedText(string text)
+        {
+            return !string.IsNullOrEmpty(text) && PostedPattern.IsMatch(text);
+        }
+
+        public static bool IsPatreonPostedText(string text)
+        {
+            return !string.IsNullOrEmpty(text) && PatreonPostedPattern.IsMatch(text);
+        }
         const long MaxChapterBytes = 10 * 1024 * 1024;
 
         public int FileCount;
@@ -30,6 +42,11 @@ namespace Win7Note
         public List<ChapterEntry> Chapters = new List<ChapterEntry>();
         public int ChapterWords;
         public int PostedCount;
+        public int PatreonCount;
+        public int HighestPostedNumber;
+        public int HighestPatronPostedNumber;
+        public int PatronLead;
+        public int WrittenAhead;
         public int AverageChapterWords;
         public int LatestChapterNumber;
         public string LatestChapterTitle;
@@ -77,6 +94,7 @@ namespace Win7Note
                 if (!IsChapterTitle(entry.Title)) continue;
                 int words = 0;
                 bool posted = false;
+                bool patreonPosted = false;
                 try
                 {
                     var info = new FileInfo(entry.FullPath);
@@ -84,11 +102,13 @@ namespace Win7Note
                     {
                         string text = File.ReadAllText(entry.FullPath);
                         words = WordCounter.Count(text);
-                        posted = PostedPattern.IsMatch(text);
+                        posted = IsPostedText(text);
+                        patreonPosted = IsPatreonPostedText(text);
                     }
                 }
                 catch { }
                 if (posted) stats.PostedCount++;
+                if (patreonPosted) stats.PatreonCount++;
                 stats.Chapters.Add(new ChapterEntry
                 {
                     Title = entry.Title,
@@ -96,7 +116,8 @@ namespace Win7Note
                     RelativePath = entry.RelativePath,
                     Number = ChapterNumber(entry.Title),
                     Words = words,
-                    Posted = posted
+                    Posted = posted,
+                    PatreonPosted = patreonPosted
                 });
             }
 
@@ -111,6 +132,8 @@ namespace Win7Note
             foreach (ChapterEntry chapter in stats.Chapters)
             {
                 stats.ChapterWords += chapter.Words;
+                if (chapter.Posted && chapter.Number > stats.HighestPostedNumber) stats.HighestPostedNumber = chapter.Number;
+                if (chapter.PatreonPosted && chapter.Number > stats.HighestPatronPostedNumber) stats.HighestPatronPostedNumber = chapter.Number;
                 if (chapter.Number > stats.LatestChapterNumber)
                 {
                     stats.LatestChapterNumber = chapter.Number;
@@ -120,6 +143,8 @@ namespace Win7Note
             }
             stats.AverageChapterWords = stats.Chapters.Count == 0 ? 0 : stats.ChapterWords / stats.Chapters.Count;
             stats.NextChapterNumber = stats.LatestChapterNumber > 0 ? stats.LatestChapterNumber + 1 : 1;
+            stats.PatronLead = Math.Max(0, stats.HighestPatronPostedNumber - stats.HighestPostedNumber);
+            stats.WrittenAhead = Math.Max(0, stats.LatestChapterNumber - stats.HighestPostedNumber);
             return stats;
         }
 

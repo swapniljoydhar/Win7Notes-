@@ -101,9 +101,13 @@ namespace Win7Note
             novel.DropDownItems.Add(Item("&Calendar & routine...", Keys.Control | Keys.Shift | Keys.C, delegate { OpenCalendar(); }));
             novel.DropDownItems.Add(Item("&Next chapter", Keys.None, delegate { CreateNextChapter(); }));
             novel.DropDownItems.Add(Item("&Update chapter index", Keys.None, delegate { UpdateChapterIndex(); }));
+            novel.DropDownItems.Add(Item("Novel &planner (binder & corkboard)...", Keys.None, delegate { OpenNovelPlanner(); }));
+            novel.DropDownItems.Add(Item("&Snapshot chapter...", Keys.None, delegate { OpenSnapshots(); }));
+            novel.DropDownItems.Add(Item("E&xport manuscript...", Keys.None, delegate { ExportManuscript(); }));
             novel.DropDownItems.Add(Item("Copy for &Webnovel — body only", Keys.Control | Keys.Alt | Keys.C, delegate { CopyChapterForPosting(); }));
             novel.DropDownItems.Add(Item("Copy chapter &title", Keys.None, delegate { CopyChapterTitle(); }));
             novel.DropDownItems.Add(Item("&Open Webnovel author zone (Inkstone)", Keys.None, delegate { OpenWebnovelAuthorZone(); }));
+            novel.DropDownItems.Add(Item("Copy for &Patreon — early access", Keys.Control | Keys.Alt | Keys.P, delegate { CopyChapterForPatreon(); }));
             novel.DropDownItems.Add(Item("Set &word target...", Keys.None, delegate { PromptWordTarget(); }));
             novel.DropDownItems.Add(new ToolStripSeparator());
             novel.DropDownItems.Add(Item("Start / &pause sprint", Keys.None, delegate { ToggleSprint(); }));
@@ -164,6 +168,15 @@ namespace Win7Note
                 sessionDirty = true;
             });
             view.DropDownItems.Add(typewriterItem);
+            fadeItem = Item("&Fade other paragraphs (document view)", Keys.None, delegate
+            {
+                settings.FadeOtherParagraphs = !settings.FadeOtherParagraphs;
+                fadeItem.Checked = settings.FadeOtherParagraphs;
+                sessionDirty = true;
+                if (documentViewOn) RenderDocumentView();
+            });
+            fadeItem.Checked = settings.FadeOtherParagraphs;
+            view.DropDownItems.Add(fadeItem);
             alwaysOnTopItem = Item("&Always on top", Keys.None, delegate
             {
                 settings.AlwaysOnTop = !settings.AlwaysOnTop;
@@ -257,6 +270,8 @@ namespace Win7Note
             {
                 settings.FocusMode = true;
                 if (focusModeItem != null) focusModeItem.Checked = true;
+                settings.TypewriterMode = true;
+                if (typewriterItem != null) typewriterItem.Checked = true;
             }
             ApplyZenFocusMode();
             sessionDirty = true;
@@ -424,7 +439,7 @@ namespace Win7Note
         static string VersionText()
         {
             var version = typeof(NoteWindow).Assembly.GetName().Version;
-            return version == null ? "2.8.0" : version.ToString();
+            return version == null ? "2.9.0" : version.ToString();
         }
 
     }

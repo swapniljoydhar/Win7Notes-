@@ -49,6 +49,7 @@ namespace Win7Note
         public bool ShowWriterZone { get; set; }
         public int DailyWordGoal { get; set; }
         public int ChapterWordTarget { get; set; }
+        public bool FadeOtherParagraphs { get; set; }
 
         public AppSettings()
         {
@@ -92,6 +93,7 @@ namespace Win7Note
             ShowWriterZone = false;
             DailyWordGoal = 500;
             ChapterWordTarget = 2000;
+            FadeOtherParagraphs = false;
         }
     }
 }

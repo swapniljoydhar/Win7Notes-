@@ -156,7 +156,11 @@ namespace Win7Note
         // italic/paragraphs), RTF (Word-like editors) and plain text fallback.
         // The leading chapter heading is left out of the body because Webnovel
         // takes the title in its own field — CopyChapterTitle covers that box.
-        void CopyChapterForPosting()
+        void CopyChapterForPosting() { CopyChapterRich(false); }
+
+        void CopyChapterForPatreon() { CopyChapterRich(true); }
+
+        void CopyChapterRich(bool patreon)
         {
             string markdown = current == null ? "" : (current.Text ?? "");
             string plain = PostingText.Convert(markdown, true);
@@ -173,14 +177,16 @@ namespace Win7Note
                 try { data.SetData(DataFormats.Html, PostingText.ToClipboardHtmlBytes(markdown, true)); } catch { }
                 try { data.SetData(DataFormats.Rtf, PostingText.ToRtf(markdown, true)); } catch { }
                 Clipboard.SetDataObject(data, true);
-                ShowStatusMessage("Webnovel-ready copy made (body only, formatting kept) — paste into Inkstone. Title still in the note's first heading; use Copy chapter title for the title box.");
+                ShowStatusMessage(patreon
+                    ? "Patreon-ready copy made (body only, formatting kept) — paste into your Patreon post. (Public Webnovel copy is Ctrl+Alt+C.)"
+                    : "Webnovel-ready copy made (body only, formatting kept) — paste into Inkstone. Title still in the note's first heading; use Copy chapter title for the title box.");
             }
             catch (Exception ex)
             {
                 try
                 {
                     Clipboard.SetText(plain);
-                    ShowStatusMessage("Rich copy failed (" + ex.Message + ") — plain text copied instead; paste it into Inkstone.");
+                    ShowStatusMessage("Rich copy failed (" + ex.Message + ") — plain text copied instead; paste it into " + (patreon ? "Patreon" : "Inkstone") + ".");
                     return;
                 }
                 catch { }
