@@ -1,0 +1,82 @@
+using System;
+using System.Collections.Generic;
+
+namespace Win7Note
+{
+    // One writer's routine entry: a one-off date, a daily habit or a weekly slot,
+    // with a time of day and how early its alarm should ring.
+    public sealed class RoutineItem
+    {
+        public string Id { get; set; }
+        public string Title { get; set; }
+        public string Notes { get; set; }
+        // "once" (single Date), "daily", or "weekly" (DaysMask).
+        public string Kind { get; set; }
+        // yyyy-MM-dd; only for Kind == "once".
+        public string Date { get; set; }
+        // Bitmask over DayOfWeek: Sunday = 1<<0, Monday = 1<<1, ... Saturday = 1<<6.
+        public int DaysMask { get; set; }
+        // Minutes since midnight, or -1 for all-day (alarms then use 09:00 as the start).
+        public int Minutes { get; set; }
+        // Minutes before the start to ring; -1 = no reminder, 0 = at the start time.
+        public int ReminderLeadMinutes { get; set; }
+        public bool Enabled { get; set; }
+        // yyyy-MM-dd dates on which this routine was marked done.
+        public List<string> DoneDates { get; set; }
+        // Alarm keys already fired (persisted so a restart does not re-ring the same alarm).
+        public List<string> FiredKeys { get; set; }
+
+        public RoutineItem()
+        {
+            Id = Guid.NewGuid().ToString("N");
+            Title = "";
+            Notes = "";
+            Kind = "weekly";
+            Date = "";
+            DaysMask = (1 << 1) | (1 << 2) | (1 << 3) | (1 << 4) | (1 << 5); // Mon-Fri
+            Minutes = 9 * 60;
+            ReminderLeadMinutes = 15;
+            Enabled = true;
+            DoneDates = new List<string>();
+            FiredKeys = new List<string>();
+        }
+
+        public bool IsAllDay { get { return Minutes < 0; } }
+
+        public bool HasReminder { get { return ReminderLeadMinutes >= 0; } }
+
+        public bool IsDone(DateTime date)
+        {
+            return DoneDates != null && DoneDates.Contains(date.ToString("yyyy-MM-dd"));
+        }
+
+        public void MarkDone(DateTime date, bool done)
+        {
+            if (DoneDates == null) DoneDates = new List<string>();
+            string key = date.ToString("yyyy-MM-dd");
+            if (done)
+            {
+                if (!DoneDates.Contains(key)) DoneDates.Add(key);
+            }
+            else DoneDates.Remove(key);
+        }
+
+        public RoutineItem Clone()
+        {
+            return new RoutineItem
+            {
+                Id = Id,
+                Title = Title,
+                Notes = Notes,
+                Kind = Kind,
+                Date = Date,
+                DaysMask = DaysMask,
+                Minutes = Minutes,
+                ReminderLeadMinutes = ReminderLeadMinutes,
+                Enabled = Enabled,
+                DoneDates = DoneDates == null ? new List<string>() : new List<string>(DoneDates),
+                FiredKeys = FiredKeys == null ? new List<string>() : new List<string>(FiredKeys)
+            };
+        }
+    }
+}

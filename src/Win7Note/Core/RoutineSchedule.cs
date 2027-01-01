@@ -1,0 +1,204 @@
+using System;
+using System.Collections.Generic;
+
+namespace Win7Note
+{
+    // Pure scheduling maths behind the calendar/alarms: which dates a routine
+    // occurs on, when its alarm fires, and what is due right now.
+    public static class RoutineSchedule
+    {
+        public const int AllDayMinutes = 9 * 60;
+        public static readonly int[] LeadOptions = { -1, 0, 5, 10, 15, 30, 60, 120, 1440 };
+        static readonly string[] DayNames = { "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday" };
+
+        public static string DayName(DayOfWeek day)
+        {
+            return DayNames[(int)day];
+        }
+
+        public static int MaskFor(DayOfWeek day)
+        {
+            return 1 << (int)day;
+        }
+
+        public static string LeadLabel(int leadMinutes)
+        {
+            if (leadMinutes < 0) return "No reminder";
+            if (leadMinutes == 0) return "At start time";
+            if (leadMinutes < 60) return leadMinutes + " min before";
+            if (leadMinutes < 1440) return (leadMinutes / 60) + (leadMinutes == 60 ? " hour before" : " hours before");
+            return "1 day before";
+        }
+
+        public static DateTime? OnceDate(RoutineItem item)
+        {
+            if (item == null || item.Kind != "once" || string.IsNullOrEmpty(item.Date)) return null;
+            DateTime parsed;
+            if (!DateTime.TryParseExact(item.Date, "yyyy-MM-dd", null, System.Globalization.DateTimeStyles.None, out parsed)) return null;
+            return parsed.Date;
+        }
+
+        static DateTime StartOf(RoutineItem item, DateTime date)
+        {
+            int minutes = item.IsAllDay ? AllDayMinutes : item.Minutes;
+            return date.Date.AddMinutes(Math.Max(0, minutes));
+        }
+
+        public static bool OccursOn(RoutineItem item, DateTime date)
+        {
+            if (item == null || !item.Enabled) return false;
+            if (item.Kind == "once")
+            {
+                DateTime? once = OnceDate(item);
+                return once.HasValue && once.Value == date.Date;
+            }
+            if (item.Kind == "daily") return true;
+            if (item.Kind == "weekly") return (item.DaysMask & MaskFor(date.DayOfWeek)) != 0;
+            return false;
+        }
+
+        // Enabled-agnostic occurrence test used for calendar bolding of disabled items.
+        public static bool OccursOnIgnoringEnabled(RoutineItem item, DateTime date)
+        {
+            if (item == null) return false;
+            bool wasEnabled = item.Enabled;
+            item.Enabled = true;
+            bool result = OccursOn(item, date);
+            item.Enabled = wasEnabled;
+            return result;
+        }
+
+        public static List<DateTime> OccurrencesBetween(RoutineItem item, DateTime fromDate, DateTime toDate)
+        {
+            var result = new List<DateTime>();
+            if (item == null) return result;
+            DateTime day = fromDate.Date;
+            DateTime last = toDate.Date;
+            while (day <= last)
+            {
+                if (OccursOn(item, day)) result.Add(StartOf(item, day));
+                day = day.AddDays(1);
+            }
+            return result;
+        }
+
+        public static DateTime? NextOccurrence(RoutineItem item, DateTime from)
+        {
+            if (item == null) return null;
+            if (item.Kind == "once")
+            {
+                DateTime? once = OnceDate(item);
+                if (!once.HasValue) return null;
+                DateTime start = StartOf(item, once.Value);
+                return start >= from ? start : (DateTime?)null;
+            }
+            // Daily/weekly routines always recur within a week; scan a year for safety.
+            for (int i = 0; i < 370; i++)
+            {
+                DateTime day = from.Date.AddDays(i);
+                if (!OccursOn(item, day)) continue;
+                DateTime start = StartOf(item, day);
+                if (start >= from) return start;
+            }
+            return null;
+        }
+
+        public static DateTime? NextOccurrence(IEnumerable<RoutineItem> items, DateTime from)
+        {
+            DateTime? best = null;
+            if (items == null) return null;
+            foreach (RoutineItem item in items)
+            {
+                if (item == null || !item.Enabled) continue;
+                DateTime? next = NextOccurrence(item, from);
+                if (next.HasValue && (!best.HasValue || next.Value < best.Value)) best = next;
+            }
+            return best;
+        }
+
+        public static RoutineItem NextItem(IEnumerable<RoutineItem> items, DateTime from, out DateTime? when)
+        {
+            when = null;
+            RoutineItem bestItem = null;
+            if (items == null) return null;
+            foreach (RoutineItem item in items)
+            {
+                if (item == null || !item.Enabled) continue;
+                DateTime? next = NextOccurrence(item, from);
+                if (next.HasValue && (!when.HasValue || next.Value < when.Value))
+                {
+                    when = next;
+                    bestItem = item;
+                }
+            }
+            return bestItem;
+        }
+
+        public static DateTime? FireTime(RoutineItem item, DateTime occurrenceStart)
+        {
+            if (item == null || !item.HasReminder) return null;
+            return occurrenceStart.AddMinutes(-item.ReminderLeadMinutes);
+        }
+
+        public static string AlarmKey(RoutineItem item, DateTime occurrenceStart)
+        {
+            return (item.Id ?? "") + "|" + occurrenceStart.ToString("yyyyMMddHHmm") + "|" + item.ReminderLeadMinutes;
+        }
+
+        // Returns the alarm key when an occurrence's reminder has come due at 'now'
+        // (fire time reached, 15-minute grace after the start, not done, not yet fired).
+        public static string DueAlarmKey(RoutineItem item, DateTime now)
+        {
+            if (item == null || !item.Enabled || !item.HasReminder) return null;
+            for (int offset = -1; offset <= 1; offset++)
+            {
+                DateTime day = now.Date.AddDays(offset);
+                if (!OccursOn(item, day)) continue;
+                DateTime start = StartOf(item, day);
+                DateTime? fire = FireTime(item, start);
+                if (!fire.HasValue) continue;
+                if (now < fire.Value) continue;
+                if (now > start.AddMinutes(15)) continue;
+                if (item.IsDone(day)) continue;
+                string key = AlarmKey(item, start);
+                if (item.FiredKeys != null && item.FiredKeys.Contains(key)) continue;
+                return key;
+            }
+            return null;
+        }
+
+        public static DateTime OccurrenceForKey(RoutineItem item, string key)
+        {
+            // Keys embed yyyyMMddHHmm of the occurrence start.
+            if (item == null || string.IsNullOrEmpty(key)) return DateTime.MinValue;
+            string[] parts = key.Split('|');
+            if (parts.Length < 2) return DateTime.MinValue;
+            DateTime parsed;
+            if (!DateTime.TryParseExact(parts[1], "yyyyMMddHHmm", null, System.Globalization.DateTimeStyles.None, out parsed)) return DateTime.MinValue;
+            return parsed;
+        }
+
+        public static string FormatWhen(DateTime when, DateTime now)
+        {
+            DateTime day = when.Date;
+            string time = item_TimeLabel(when);
+            if (day == now.Date) return "today " + time;
+            if (day == now.Date.AddDays(1)) return "tomorrow " + time;
+            if ((day - now.Date).TotalDays < 7) return DayName(day.DayOfWeek).Substring(0, 3) + " " + time;
+            return when.ToString("MMM d") + " " + time;
+        }
+
+        static string item_TimeLabel(DateTime when)
+        {
+            int minutes = when.Hour * 60 + when.Minute;
+            return (minutes / 60).ToString("D2") + ":" + (minutes % 60).ToString("D2");
+        }
+
+        public static string TimeLabel(RoutineItem item)
+        {
+            if (item == null || item.IsAllDay) return "All day";
+            int m = item.Minutes;
+            return (m / 60).ToString("D2") + ":" + (m % 60).ToString("D2");
+        }
+    }
+}

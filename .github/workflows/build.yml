@@ -1,0 +1,42 @@
+name: Build and test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Build (Release)
+        run: dotnet build Win7Note.sln --configuration Release --nologo
+
+      - name: Run self-tests
+        shell: pwsh
+        run: |
+          $env:WIN7NOTE_TEST_LOG = "$PWD/selftest.log"
+          & ".\tests\Win7Note.SelfTests\bin\Release\net472\Win7Note.SelfTests.exe"
+          $code = $LASTEXITCODE
+          if (Test-Path $env:WIN7NOTE_TEST_LOG) { Get-Content $env:WIN7NOTE_TEST_LOG }
+          if ($code -ne 0) { exit $code }
+
+      - name: Upload self-test log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: selftest-log
+          path: selftest.log
+          if-no-files-found: ignore
+
+      - name: Upload Win7Note.exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: Win7Note
+          path: src/Win7Note/bin/Release/net472/Win7Note.exe

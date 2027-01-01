@@ -1,0 +1,23 @@
+<Project>
+  <!-- Single source of truth for version and assembly identity.
+       The SDK generates AssemblyVersion/FileVersion/InformationalVersion and the
+       Win32 version resource from these values; the About box reads them back,
+       so version numbers can never drift between files again. -->
+  <PropertyGroup>
+    <Version>2.2.0</Version>
+    <AssemblyVersion>2.2.0.0</AssemblyVersion>
+    <FileVersion>2.2.0.0</FileVersion>
+    <InformationalVersion>2.2.0</InformationalVersion>
+    <Company>Win7Note</Company>
+    <Product>Win7Note</Product>
+    <Description>Win7Note - Lightweight sticky-note widget and Markdown notepad for Windows</Description>
+    <Copyright>Copyright © 2026 Win7Note contributors</Copyright>
+    <LangVersion>7.3</LangVersion>
+    <Deterministic>true</Deterministic>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net472'">
+    <!-- Lets `dotnet build` compile net472 without a locally installed targeting pack
+         (Visual Studio users get the same reference assemblies either way). -->
+    <PackageReference Include="Microsoft.NETFramework.ReferenceAssemblies.net472" Version="1.0.3" PrivateAssets="All" />
+  </ItemGroup>
+</Project>
