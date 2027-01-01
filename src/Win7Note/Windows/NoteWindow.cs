@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -23,6 +24,7 @@ namespace Win7Note
         RichTextBox editor;
         Panel editorHost;
         TreeView filesTree;
+        TreeNode treeHoverNode;
         ListBox tocList;
         SplitContainer mainSplit;
         SplitContainer sideSplit;
@@ -274,11 +276,31 @@ namespace Win7Note
                 ShowNodeToolTips = true,
                 ShowLines = false,
                 Indent = 16,
-                ItemHeight = 23,
+                ItemHeight = 26,
                 BorderStyle = BorderStyle.None,
                 DrawMode = TreeViewDrawMode.OwnerDrawText
             };
             filesTree.DrawNode += DrawTreeNode;
+            filesTree.MouseMove += delegate(object sender, MouseEventArgs e)
+            {
+                TreeNode node = filesTree.GetNodeAt(e.Location);
+                if (node != treeHoverNode)
+                {
+                    TreeNode old = treeHoverNode;
+                    treeHoverNode = node;
+                    if (old != null && old.Bounds.Width > 0) filesTree.Invalidate(Rectangle.Inflate(old.Bounds, 2, 2));
+                    if (node != null && node.Bounds.Width > 0) filesTree.Invalidate(Rectangle.Inflate(node.Bounds, 2, 2));
+                }
+            };
+            filesTree.MouseLeave += delegate
+            {
+                if (treeHoverNode != null)
+                {
+                    TreeNode old = treeHoverNode;
+                    treeHoverNode = null;
+                    if (old.Bounds.Width > 0) filesTree.Invalidate(Rectangle.Inflate(old.Bounds, 2, 2));
+                }
+            };
             filesTree.ImageList = TreeIcons.Create();
             filesTree.BeforeExpand += delegate(object sender, TreeViewCancelEventArgs e) { PopulateNode(e.Node); };
             filesTree.AfterExpand += delegate(object sender, TreeViewEventArgs e) { SetTreeNodeImage(e.Node, true); };
@@ -365,6 +387,9 @@ namespace Win7Note
             editor.TextChanged += EditorTextChanged;
             editor.SelectionChanged += delegate
             {
+                // Soft accent-tinted selection that follows the theme in both modes.
+                if (!loadingEditor && palette != null && editor.SelectionLength > 0 && editor.SelectionBackColor != palette.AccentSoft)
+                    editor.SelectionBackColor = palette.AccentSoft;
                 if (current != null && !loadingEditor)
                 {
                     current.SelectionStart = editor.SelectionStart;
@@ -426,7 +451,7 @@ namespace Win7Note
             "Ctrl+P quick-opens any note in your notebooks by fuzzy name — type a few letters, Enter opens, a new name creates the note. The toolbar under the menu holds New / Open / Save / Quick Open / Find / Templates / Preview / Zen / Settings. View > Typewriter mode keeps the current line centred while you write.\n\n" +
             "## Outline, document view and schedule\n" +
             "The sidebar outline recognises # headings, underlined titles, and standalone Chapter/Part lines — click any entry (or press Ctrl+J) to jump there, and the entry you are writing under stays highlighted. Press F9 for a rendered document view, like a word processor, with its own clickable outline. Novel > Calendar & routine (Ctrl+Shift+C) keeps your writing appointments — set a time and how early to be reminded, and alarms ring even while Win7Note sits in the tray.\n\n" +
-            "Writer's Zone (Novel menu or toolbar) gathers your sprint timer, word target, today's schedule and the novel tools into one panel beside the editor, updating live as you write. The Writing rhythm card credits net words written each day toward a daily goal and streak, and routines can carry a session word goal and sprint length, open (or create) a linked chapter note, and offer Start writing from their alarm. For serialized webnovel work, the Writer's Zone tracks chapter words and averages, its Next chapter button continues your numbering in the folder your chapters already live in, Update chapter index builds a linked Table of Contents, and Novel > Copy for Webnovel puts a body-only rich-text chapter (HTML/RTF/plain in one clipboard, title copied separately) ready to paste into Inkstone. Tick Posted in a chapter's before-posting checklist (then save) to log the release and grow your release streak, and a routine can be set in Inkstone time (GMT+8) so its alarm rings at the matching local time. The Novel planner (Novel menu) opens your binder — parts, chapters and scenes with word counts and posting status — plus a corkboard of chapter cards; snapshots protect a chapter before risky edits and restore with an auto-snapshot safety copy; Export manuscript compiles the serial to Markdown, HTML or plain text. Patreon early-access chapters get their own Posted tick and copy button, with your patron lead (+N chapters) tracked beside the public release streak, and document view can fade every paragraph but the one you're writing. Google Calendar comes along too: export it as .ics (Settings → Import & export → Export, then unzip) and use Import .ics in the calendar to merge every event and recurrence into your local calendar — re-importing updates by event ID instead of duplicating. Draggable sticky notes (Tools → Sticky notes, Ctrl+Alt+S) pin always-on-top reminders anywhere on your desktop, attach to the current chapter, and schedule into the calendar — planner, calendar, snapshots, stickies and export all stay connected through your files.\n\n" +
+            "Writer's Zone (Novel menu or toolbar) gathers your sprint timer, word target, today's schedule and the novel tools into one panel beside the editor, updating live as you write. The Writing rhythm card credits net words written each day toward a daily goal and streak, and routines can carry a session word goal and sprint length, open (or create) a linked chapter note, and offer Start writing from their alarm. For serialized webnovel work, the Writer's Zone tracks chapter words and averages, its Next chapter button continues your numbering in the folder your chapters already live in, Update chapter index builds a linked Table of Contents, and Novel > Copy for Webnovel puts a body-only rich-text chapter (HTML/RTF/plain in one clipboard, title copied separately) ready to paste into Inkstone. Tick Posted in a chapter's before-posting checklist (then save) to log the release and grow your release streak, and a routine can be set in Inkstone time (GMT+8) so its alarm rings at the matching local time. The Novel planner (Novel menu) opens your binder — parts, chapters and scenes with word counts and posting status — plus a corkboard of chapter cards; snapshots protect a chapter before risky edits and restore with an auto-snapshot safety copy; Export manuscript compiles the serial to Markdown, HTML or plain text. Patreon early-access chapters get their own Posted tick and copy button, with your patron lead (+N chapters) tracked beside the public release streak, and document view can fade every paragraph but the one you're writing. Google Calendar comes along too: export it as .ics (Settings → Import & export → Export, then unzip) and use Import .ics in the calendar to merge every event and recurrence into your local calendar — re-importing updates by event ID instead of duplicating. Draggable sticky notes (Tools → Sticky notes, Ctrl+Alt+S) pin always-on-top reminders anywhere on your desktop, attach to the current chapter, and schedule into the calendar — planner, calendar, snapshots, stickies and export all stay connected through your files. The v2.13 coat of paint brings neutral modern light & dark themes with flat blue accents — menus, tabs, the notebooks tree and stickies all follow the theme.\n\n" +
             "## Editing and privacy\n" +
             "Ctrl+F finds, Ctrl+H replaces, F7 checks spelling, F9 previews Markdown. Ctrl+Shift+H blurs the screen (or press H when the editor is not focused); press H or Esc to return.\n";
 
@@ -786,16 +811,29 @@ namespace Win7Note
 
         static Icon CreateNoteIcon()
         {
+            // Flat accent rounded square with white note lines — matches the .ico asset.
             using (var bitmap = new Bitmap(32, 32))
             using (var graphics = Graphics.FromImage(bitmap))
             {
-                graphics.Clear(Color.FromArgb(255, 246, 188));
-                using (var pen = new Pen(Color.FromArgb(146, 94, 0), 2f))
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = new GraphicsPath())
                 {
-                    graphics.DrawRectangle(pen, 2, 2, 27, 27);
-                    graphics.DrawLine(pen, 8, 10, 24, 10);
-                    graphics.DrawLine(pen, 8, 16, 24, 16);
-                    graphics.DrawLine(pen, 8, 22, 19, 22);
+                    float r = 7f;
+                    path.AddArc(1, 1, 2 * r, 2 * r, 180, 90);
+                    path.AddArc(30 - 2 * r, 1, 2 * r, 2 * r, 270, 90);
+                    path.AddArc(30 - 2 * r, 30 - 2 * r, 2 * r, 2 * r, 0, 90);
+                    path.AddArc(1, 30 - 2 * r, 2 * r, 2 * r, 90, 90);
+                    path.CloseFigure();
+                    using (var brush = new SolidBrush(Color.FromArgb(0, 95, 184)))
+                        graphics.FillPath(brush, path);
+                }
+                using (var pen = new Pen(Color.White, 2f))
+                {
+                    pen.StartCap = LineCap.Round;
+                    pen.EndCap = LineCap.Round;
+                    graphics.DrawLine(pen, 9, 11, 23, 11);
+                    graphics.DrawLine(pen, 9, 16, 23, 16);
+                    graphics.DrawLine(pen, 9, 21, 18, 21);
                 }
                 return Icon.FromHandle(bitmap.GetHicon());
             }

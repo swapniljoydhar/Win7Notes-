@@ -178,7 +178,7 @@ namespace Win7Note
             if (primary)
             {
                 button.BackColor = palette.Accent;
-                button.ForeColor = palette.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
+                button.ForeColor = palette.Dark ? Color.FromArgb(24, 24, 24) : Color.White;
                 button.FlatAppearance.BorderColor = palette.Accent;
             }
             else

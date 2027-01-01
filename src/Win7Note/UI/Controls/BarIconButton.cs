@@ -47,13 +47,12 @@ namespace Win7Note
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             float s = Width / 32f;
             g.ScaleTransform(s, s);
-            Color ink = palette.Dark ? Color.FromArgb(236, 231, 220) : Color.FromArgb(60, 48, 20);
-            Color inkMuted = palette.Dark ? Color.FromArgb(163, 155, 139) : Color.FromArgb(128, 104, 48);
-            Color hoverFill = palette.Dark ? Color.FromArgb(60, 55, 45) : Color.FromArgb(250, 230, 140);
-            Color pressFill = palette.Dark ? Color.FromArgb(75, 68, 55) : Color.FromArgb(244, 214, 106);
+            Color ink = palette.Text;
+            Color hoverFill = palette.Hover;
+            Color pressFill = palette.Selected;
             if (hover || pressed)
             {
-                using (GraphicsPath path = FloatingBar.RoundedPath(new Rectangle(0, 0, 31, 31), 6))
+                using (GraphicsPath path = FloatingBar.RoundedPath(new Rectangle(0, 0, 31, 31), 8))
                 using (var brush = new SolidBrush(pressed ? pressFill : hoverFill))
                     g.FillPath(brush, path);
             }

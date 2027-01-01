@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
@@ -267,16 +268,34 @@ namespace Win7Note
             }
         }
 
+        static GraphicsPath RoundedRow(Rectangle bounds)
+        {
+            var path = new GraphicsPath();
+            float d = 10f;
+            path.AddArc(bounds.X, bounds.Y, d, d, 180, 90);
+            path.AddArc(bounds.Right - d, bounds.Y, d, d, 270, 90);
+            path.AddArc(bounds.Right - d, bounds.Bottom - d, d, d, 0, 90);
+            path.AddArc(bounds.X, bounds.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+
         void DrawTreeNode(object sender, DrawTreeNodeEventArgs e)
         {
             if (palette == null || e.Node == null) return;
             bool selected = (e.State & TreeNodeStates.Selected) != 0 || e.Node == filesTree.SelectedNode;
             Rectangle text = e.Bounds;
             if (text.Width <= 0 || text.Height <= 0) return;
-            int left = Math.Max(0, text.Left - 3);
-            Rectangle row = new Rectangle(left, text.Top, Math.Max(0, filesTree.ClientSize.Width - left), text.Height);
-            using (var brush = new SolidBrush(selected ? palette.Selected : palette.Editor))
-                e.Graphics.FillRectangle(brush, row);
+            bool hovered = !selected && e.Node == treeHoverNode;
+            int left = Math.Max(2, text.Left - 5);
+            Rectangle row = new Rectangle(left, text.Top + 1, Math.Max(0, filesTree.ClientSize.Width - left - 4), Math.Max(1, text.Height - 2));
+            if (selected || hovered)
+            {
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = RoundedRow(row))
+                using (var brush = new SolidBrush(selected ? palette.Selected : palette.Hover))
+                    e.Graphics.FillPath(brush, path);
+            }
             // OwnerDrawText skips the node's image, so draw the tree icon ourselves and indent the text past it.
             int textX = text.Left;
             if (filesTree.ImageList != null && e.Node.ImageIndex >= 0 && e.Node.ImageIndex < filesTree.ImageList.Images.Count)
@@ -292,11 +311,6 @@ namespace Win7Note
                 new Rectangle(textX, text.Top, Math.Max(0, row.Right - textX - 4), text.Height),
                 palette.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-            if (selected && filesTree.Focused && (e.State & TreeNodeStates.Focused) != 0)
-            {
-                using (var pen = new Pen(palette.Accent, 1f))
-                    e.Graphics.DrawRectangle(pen, row.Left, row.Top, row.Width - 1, row.Height - 1);
-            }
         }
 
         void UpdateSavedIndicator()
@@ -401,7 +415,7 @@ namespace Win7Note
             int words = current == null ? WordCounter.Count(editor.Text) : current.WordCount;
             string counts = "Ln " + line + ", Col " + (selStart - lineStart + 1) + "  ·  " + editor.TextLength.ToString("N0") + " chars  ·  " +
                 editor.SelectionLength.ToString("N0") + " selected";
-            // When a word target is active the amber target readout already leads with the word count.
+            // When a word target is active the accent target readout already leads with the word count.
             if (settings == null || settings.WordTarget <= 0) counts += "  ·  " + words.ToString("N0") + " words";
             statusCounts.Text = counts;
         }
@@ -486,15 +500,15 @@ namespace Win7Note
             tabs.ForeColor = palette.Text;
             menu.BackColor = palette.Panel;
             menu.ForeColor = palette.Text;
-            menu.Renderer = new ToolStripProfessionalRenderer(new NoteColorTable(palette));
+            menu.Renderer = ModernMenuRenderer.Create(palette);
             status.BackColor = palette.Panel;
             status.ForeColor = palette.Text;
             status.SizingGrip = false;
-            status.Renderer = new ToolStripProfessionalRenderer(new NoteColorTable(palette));
+            status.Renderer = ModernMenuRenderer.Create(palette);
             if (tabStrip != null) tabStrip.Palette = palette;
             treeMenu.BackColor = palette.Panel;
             treeMenu.ForeColor = palette.Text;
-            treeMenu.Renderer = new ToolStripProfessionalRenderer(new NoteColorTable(palette));
+            treeMenu.Renderer = ModernMenuRenderer.Create(palette);
             StyleMenuItems(menu.Items);
             StyleMenuItems(treeMenu.Items);
             palette.StyleControls(findPanel);
@@ -543,7 +557,7 @@ namespace Win7Note
             if (typewriterItem != null) typewriterItem.Checked = settings.TypewriterMode;
             if (toolbar != null)
             {
-                toolbar.Renderer = new ToolStripProfessionalRenderer(new NoteColorTable(palette));
+                toolbar.Renderer = ModernMenuRenderer.Create(palette);
                 toolbar.Visible = settings.ShowToolbar && !settings.ZenMode;
                 StyleMenuItems(toolbar.Items);
             }
@@ -551,7 +565,7 @@ namespace Win7Note
             editor.WordWrap = settings.WordWrap;
             if (trayMenu != null)
             {
-                trayMenu.Renderer = new ToolStripProfessionalRenderer(new NoteColorTable(palette));
+                trayMenu.Renderer = ModernMenuRenderer.Create(palette);
                 StyleMenuItems(trayMenu.Items);
             }
             if (floatingBar != null) floatingBar.ApplyPalette(palette);
@@ -572,12 +586,20 @@ namespace Win7Note
 
         void StyleMenuItems(ToolStripItemCollection items)
         {
+            StyleMenuItems(items, 0);
+        }
+
+        void StyleMenuItems(ToolStripItemCollection items, int depth)
+        {
             foreach (ToolStripItem item in items)
             {
                 item.BackColor = palette.Panel;
                 item.ForeColor = palette.Text;
+                item.Font = ModernMenuRenderer.MenuFont;
+                // Roomier hit targets: a touch more air on the menu strip, more in dropdowns.
+                item.Padding = depth == 0 ? new Padding(7, 3, 7, 3) : new Padding(10, 4, 10, 4);
                 ToolStripDropDownItem dropDown = item as ToolStripDropDownItem;
-                if (dropDown != null && dropDown.DropDownItems.Count > 0) StyleMenuItems(dropDown.DropDownItems);
+                if (dropDown != null && dropDown.DropDownItems.Count > 0) StyleMenuItems(dropDown.DropDownItems, depth + 1);
             }
         }
 

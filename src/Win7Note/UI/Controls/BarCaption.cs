@@ -45,7 +45,7 @@ namespace Win7Note
             if (palette == null) { base.OnPaint(e); return; }
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Color ink = palette.Dark ? Color.FromArgb(236, 231, 220) : Color.FromArgb(60, 48, 20);
+            Color ink = palette.Text;
             if (words.Length > 0)
             {
                 // Two-line caption: title on top, word count underneath in muted small text.
@@ -64,7 +64,7 @@ namespace Win7Note
             }
             if (dirty)
             {
-                using (var brush = new SolidBrush(Color.FromArgb(178, 102, 12)))
+                using (var brush = new SolidBrush(palette.Accent))
                     g.FillEllipse(brush, Width - 12, Height / 2 - 3, 6, 6);
             }
         }

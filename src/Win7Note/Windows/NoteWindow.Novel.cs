@@ -103,7 +103,7 @@ namespace Win7Note
             if (sprintMenu == null || palette == null) return;
             sprintMenu.BackColor = palette.Panel;
             sprintMenu.ForeColor = palette.Text;
-            sprintMenu.Renderer = new ToolStripProfessionalRenderer(new NoteColorTable(palette));
+            sprintMenu.Renderer = ModernMenuRenderer.Create(palette);
             StyleMenuItems(sprintMenu.Items);
         }
 
@@ -377,7 +377,7 @@ namespace Win7Note
         {
             bool isDark = (palette != null) && palette.Dark;
             int alpha = isDark ? 150 : 130;
-            Color panelColor = (palette != null) ? palette.Panel : Color.FromArgb(250, 244, 220);
+            Color panelColor = (palette != null) ? palette.Panel : Color.FromArgb(245, 245, 245);
             Color shade = isDark ? Color.FromArgb(18, 19, 23) : panelColor;
 
             try
@@ -410,14 +410,14 @@ namespace Win7Note
                         privacySnapshot = blurred;
                         privacyOverlay.BackgroundImage = privacySnapshot;
                         privacyOverlay.BackgroundImageLayout = ImageLayout.Stretch;
-                        privacyOverlay.BackColor = isDark ? Color.FromArgb(24, 25, 29) : panelColor;
+                        privacyOverlay.BackColor = isDark ? Color.FromArgb(24, 24, 24) : panelColor;
                     }
                 }
             }
             catch
             {
                 privacyOverlay.BackgroundImage = null;
-                privacyOverlay.BackColor = isDark ? Color.FromArgb(24, 25, 29) : panelColor;
+                privacyOverlay.BackColor = isDark ? Color.FromArgb(24, 24, 24) : panelColor;
             }
         }
     }

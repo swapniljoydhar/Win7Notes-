@@ -47,7 +47,7 @@ namespace Win7Note
 
             var versionLabel = new Label
             {
-                Text = "Version " + (string.IsNullOrWhiteSpace(version) ? "2.12.0" : version),
+                Text = "Version " + (string.IsNullOrWhiteSpace(version) ? "2.13.0" : version),
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = this.palette.Accent,
                 AutoSize = true,
@@ -146,8 +146,8 @@ namespace Win7Note
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 float s = size / 256f;
-                var cream = new SolidBrush(Color.FromArgb(255, 246, 188));
-                var brown = new Pen(Color.FromArgb(146, 94, 0), 8f * s);
+                var cream = new SolidBrush(Color.FromArgb(250, 250, 250));
+                var brown = new Pen(Color.FromArgb(112, 112, 112), 8f * s);
                 var rect = new RectangleF(18 * s, 14 * s, 220 * s, 228 * s);
                 float r = 22 * s;
                 using (var path = new GraphicsPath())
@@ -160,7 +160,7 @@ namespace Win7Note
                     g.FillPath(cream, path);
                     g.DrawPath(brown, path);
                 }
-                using (var linePen = new Pen(Color.FromArgb(146, 94, 0), 13f * s))
+                using (var linePen = new Pen(Color.FromArgb(0, 95, 184), 13f * s))
                 {
                     linePen.StartCap = LineCap.Round;
                     linePen.EndCap = LineCap.Round;

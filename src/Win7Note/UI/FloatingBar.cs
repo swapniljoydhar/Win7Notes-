@@ -119,7 +119,7 @@ namespace Win7Note
                 if (Visible) { positionSave.Stop(); positionSave.Start(); }
             };
 
-            using (GraphicsPath region = RoundedPath(new Rectangle(0, 0, Width, Height), S(10)))
+            using (GraphicsPath region = RoundedPath(new Rectangle(0, 0, Width, Height), S(12)))
                 Region = new Region(region);
         }
 
@@ -138,8 +138,9 @@ namespace Win7Note
         protected override void OnPaintBackground(PaintEventArgs e)
         {
             if (palette == null) { base.OnPaintBackground(e); return; }
-            Rectangle bounds = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height + 1);
-            using (var brush = new LinearGradientBrush(bounds, Lighten(palette.Panel, 12), palette.Panel, LinearGradientMode.Vertical))
+            // Flat panel fill — the old vertical Aero gradient is gone; the 1px
+            // border drawn in OnPaint is the only separation from the desktop.
+            using (var brush = new SolidBrush(palette.Panel))
                 e.Graphics.FillRectangle(brush, ClientRectangle);
         }
 
@@ -148,20 +149,9 @@ namespace Win7Note
             if (palette == null) { base.OnPaint(e); return; }
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath path = RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), S(10)))
+            using (GraphicsPath path = RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), S(12)))
             using (var pen = new Pen(palette.Border, 1f))
                 g.DrawPath(pen, path);
-            // Inner top highlight: single hairline.
-            using (var pen = new Pen(Color.FromArgb(60, 255, 255, 255), 1f))
-                g.DrawLine(pen, S(11), 1, Width - S(12), 1);
-        }
-
-        static Color Lighten(Color c, int amount)
-        {
-            int r = Math.Min(255, c.R + amount);
-            int g = Math.Min(255, c.G + amount);
-            int b = Math.Min(255, c.B + amount);
-            return Color.FromArgb(r, g, b);
         }
 
         protected override void OnVisibleChanged(EventArgs e)

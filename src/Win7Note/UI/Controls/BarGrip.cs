@@ -28,7 +28,7 @@ namespace Win7Note
             if (palette == null) { base.OnPaint(e); return; }
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Color inkMuted = palette.Dark ? Color.FromArgb(163, 155, 139) : Color.FromArgb(128, 104, 48);
+            Color inkMuted = palette.Muted;
             using (var brush = new SolidBrush(Color.FromArgb(150, inkMuted)))
             {
                 for (int row = 0; row < 3; row++)

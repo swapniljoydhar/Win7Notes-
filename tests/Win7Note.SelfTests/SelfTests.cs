@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Drawing;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -59,7 +60,8 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("Studio: Patreon stats, planner outline, snapshots, export", TestStudioCore),
                 new KeyValuePair<string, Action>("ICS import: Google Calendar export to local routines", TestIcsImport),
                 new KeyValuePair<string, Action>("ICS import hardening: VTIMEZONE, splits, BYSETPOS, quirks", TestIcsImportHardening),
-                new KeyValuePair<string, Action>("Desktop sticky notes store round trip", TestStickyNotes)
+                new KeyValuePair<string, Action>("Desktop sticky notes store round trip", TestStickyNotes),
+                new KeyValuePair<string, Action>("Modern neutral theme palettes", TestModernTheme)
             };
             bool passed = true;
             foreach (KeyValuePair<string, Action> test in tests)
@@ -1405,6 +1407,28 @@ namespace Win7Note
             {
                 try { Directory.Delete(root, true); } catch { }
             }
+        }
+
+
+        static void TestModernTheme()
+        {
+            NotePalette light = NotePalette.Create(false);
+            NotePalette dark = NotePalette.Create(true);
+            Assert(!light.Dark && dark.Dark, "palette Dark flags wrong");
+            Assert(light.Editor.R > 248 && light.Editor.G > 248 && light.Editor.B > 248, "light editor must be white");
+            Assert(dark.Editor.R < 60 && dark.Editor.G < 60 && dark.Editor.B < 60, "dark editor must be dark");
+            Assert(light.Text.R < 80, "light text must be dark");
+            Assert(dark.Text.R > 180, "dark text must be light");
+            Assert(light.Accent.B > light.Accent.R + 60, "light accent must be blue-dominant");
+            Assert(dark.Accent.B > dark.Accent.R + 60, "dark accent must be blue-dominant");
+            foreach (Color c in new[] { light.Window, light.Panel, light.Border, dark.Window, dark.Panel, dark.Editor, dark.Border })
+            {
+                int max = Math.Max(c.R, Math.Max(c.G, c.B));
+                int min = Math.Min(c.R, Math.Min(c.G, c.B));
+                Assert(max - min <= 4, "neutral surface must stay neutral: " + c);
+            }
+            Assert(ModernMenuRenderer.Create(light) != null, "modern menu renderer must be creatable");
+            Assert(ModernMenuRenderer.MenuFont != null, "shared menu font must exist");
         }
 
     }
