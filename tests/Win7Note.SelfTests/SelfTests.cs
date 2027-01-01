@@ -930,7 +930,6 @@ namespace Win7Note
                 Directory.CreateDirectory(data);
                 var session = new SessionData();
                 session.Settings.NotesFolder = notes;
-                session.Settings.StartupDecided = true;
                 session.Settings.ShowBar = false;
                 session.Tabs.Clear();
                 SessionStore.Save(data, session);
@@ -967,7 +966,6 @@ namespace Win7Note
                 Directory.CreateDirectory(data);
                 var session = new SessionData();
                 session.Settings.NotesFolder = notes;
-                session.Settings.StartupDecided = true;
                 session.Settings.ShowBar = false;
                 session.Settings.Theme = "Light";
                 session.Settings.ShowSidebar = true;
