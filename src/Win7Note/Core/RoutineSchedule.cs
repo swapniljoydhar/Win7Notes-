@@ -197,7 +197,7 @@ namespace Win7Note
             {
                 if (item == null || !item.Enabled) continue;
                 DateTime? next = NextOccurrence(item, from);
-                if (next.HasValue && (!when.HasValue || next.Value < best.Value))
+                if (next.HasValue && (!when.HasValue || next.Value < when.Value))
                 {
                     when = next;
                     bestItem = item;
