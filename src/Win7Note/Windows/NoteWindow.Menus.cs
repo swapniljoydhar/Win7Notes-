@@ -311,8 +311,10 @@ namespace Win7Note
             toolbar.Items.Add(new ToolStripSeparator());
             AddToolbarButton("Quick Open", "Quick open by name — creates it if missing (Ctrl+P)", delegate { ShowQuickOpen(); });
             AddToolbarButton("Find", "Find (Ctrl+F)", delegate { ShowFind(false); });
-            var templatesButton = new ToolStripDropDownButton("Templates", null, "New from novel template")
+            var templatesButton = new ToolStripDropDownButton
             {
+                Text = "Templates",
+                ToolTipText = "New from novel template",
                 DisplayStyle = ToolStripItemDisplayStyle.Text,
                 Padding = new Padding(6, 2, 6, 2),
                 Margin = new Padding(1, 0, 1, 0)
