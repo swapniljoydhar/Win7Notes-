@@ -28,6 +28,8 @@ namespace Win7Note
             using (var dialog = new PlannerDialog(outline, palette))
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK || string.IsNullOrEmpty(dialog.SelectedPath)) return;
+                if (dialog.SelectedAction == "snapshot") { SnapshotChapterFile(dialog.SelectedPath); return; }
+                if (dialog.SelectedAction == "schedule") { ScheduleChapterSession(dialog.SelectedPath); return; }
                 int heading = dialog.SelectedHeadingIndex;
                 OpenFile(dialog.SelectedPath);
                 if (heading >= 0) JumpToHeading(heading);
@@ -125,6 +127,45 @@ namespace Win7Note
             UpdateTitleAndStatus();
             UpdateBacklinks();
             ShowStatusMessage("Restored " + Path.GetFileName(snapshotPath) + " into " + current.Title + " (previous version auto-snapshotted).");
+        }
+
+        void SnapshotChapterFile(string path)
+        {
+            string root = PathSafety.NormalizeRoot(settings.NotesFolder);
+            if (root.Length == 0 || string.IsNullOrEmpty(path)) return;
+            try
+            {
+                string text = File.ReadAllText(path);
+                string title = Path.GetFileNameWithoutExtension(path);
+                string saved = Snapshots.Write(root, title, text, DateTime.Now);
+                ShowStatusMessage("Snapshot saved for " + title + ": " + Path.GetFileName(saved));
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not snapshot that chapter.\n\n" + ex.Message, "Novel planner", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        void ScheduleChapterSession(string path)
+        {
+            string root = PathSafety.NormalizeRoot(settings.NotesFolder);
+            if (root.Length == 0 || string.IsNullOrEmpty(path)) return;
+            string title = Path.GetFileNameWithoutExtension(path);
+            var routine = new RoutineItem
+            {
+                Title = "Write: " + title,
+                Notes = "Writing session for " + title + " (scheduled from the Novel planner).",
+                Kind = "daily",
+                Minutes = 19 * 60,
+                ReminderLeadMinutes = 15,
+                LinkedFile = RoutineSchedule.RelativeLinkedPath(root, path),
+                EnsureLinkedNote = false,
+                GoalWords = settings == null ? 0 : settings.ChapterWordTarget,
+                Enabled = true
+            };
+            routines.Add(routine);
+            PersistRoutines();
+            ShowStatusMessage("Daily writing session scheduled for " + title + " at 19:00 (" + routine.GoalWords.ToString("N0") + "-word goal) — edit it in the Calendar.");
         }
 
         void ExportManuscript()

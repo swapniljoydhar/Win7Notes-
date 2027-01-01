@@ -78,6 +78,9 @@ namespace Win7Note
             });
             tools.DropDownItems.Add(autoCorrectItem);
             tools.DropDownItems.Add(new ToolStripSeparator());
+            stickyMenu = new ToolStripMenuItem("&Sticky notes");
+            stickyMenu.DropDownOpening += delegate { RefreshStickyMenu(); };
+            tools.DropDownItems.Add(stickyMenu);
             tools.DropDownItems.Add(Item("&Settings...", Keys.Control | Keys.Oemcomma, delegate { ShowSettings(); }));
             tools.DropDownItems.Add(Item("&Jump to heading...", Keys.Control | Keys.J, delegate { JumpToHeadingPalette(); }));
             tools.DropDownItems.Add(Item("&Font and size...", Keys.None, delegate { ChooseFont(); }));
@@ -439,7 +442,7 @@ namespace Win7Note
         static string VersionText()
         {
             var version = typeof(NoteWindow).Assembly.GetName().Version;
-            return version == null ? "2.11.0" : version.ToString();
+            return version == null ? "2.12.0" : version.ToString();
         }
 
     }

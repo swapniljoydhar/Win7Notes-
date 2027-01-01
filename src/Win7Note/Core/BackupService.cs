@@ -54,6 +54,7 @@ namespace Win7Note
                     AddAppFile(archive, dataDirectory, "routines.json", "app/routines.json", ref count);
                     AddAppFile(archive, dataDirectory, "writing-activity.json", "app/writing-activity.json", ref count);
                     AddAppFile(archive, dataDirectory, "release-log.json", "app/release-log.json", ref count);
+                    AddAppFile(archive, dataDirectory, "sticky-notes.json", "app/sticky-notes.json", ref count);
                     fileCount = count;
                 }
                 File.Move(temp, zipPath);

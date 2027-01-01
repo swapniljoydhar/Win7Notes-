@@ -99,6 +99,12 @@ namespace Win7Note
                         g.DrawEllipse(pen, 9, 9, 13, 13);
                         g.DrawLine(pen, 19, 19, 24, 24);
                         break;
+                    case BarIcon.Sticky:
+                        g.DrawRectangle(pen, 10, 8, 12, 15);
+                        g.DrawLine(pen, 13.5f, 13, 18.5f, 13);
+                        g.DrawLine(pen, 13.5f, 17, 18.5f, 17);
+                        g.DrawLine(pen, 18, 23, 22, 19);
+                        break;
                     case BarIcon.Close:
                         g.DrawLine(pen, 10, 10, 22, 22);
                         g.DrawLine(pen, 22, 10, 10, 22);

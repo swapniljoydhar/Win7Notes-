@@ -26,11 +26,14 @@ namespace Win7Note
 
         public string SelectedPath { get; private set; }
         public int SelectedHeadingIndex { get; private set; }
+        // "open" (default), "snapshot" or "schedule".
+        public string SelectedAction { get; private set; }
 
         public PlannerDialog(ManuscriptOutline outline, NotePalette palette)
         {
             this.palette = palette ?? NotePalette.Create(false);
             SelectedHeadingIndex = -1;
+            SelectedAction = "open";
 
             Text = "Novel planner — binder & corkboard";
             StartPosition = FormStartPosition.CenterParent;
@@ -126,15 +129,21 @@ namespace Win7Note
             corkPanel.BringToFront(); // overlaps the outline; shown one paints on top
 
             var footer = new Panel { Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, Location = new Point(0, 504), Size = new Size(880, 56), BackColor = this.palette.Panel };
+            var snapshotButton = MakeButton("Snapshot selected chapter", this.palette, false);
+            snapshotButton.Size = new Size(172, 30);
+            snapshotButton.Location = new Point(16, 13);
+            snapshotButton.Click += delegate { ChooseAction("snapshot"); };
+            footer.Controls.Add(snapshotButton);
+            var scheduleButton = MakeButton("Schedule writing session…", this.palette, false);
+            scheduleButton.Size = new Size(180, 30);
+            scheduleButton.Location = new Point(196, 13);
+            scheduleButton.Click += delegate { ChooseAction("schedule"); };
+            footer.Controls.Add(scheduleButton);
             var openButton = MakeButton("Open", this.palette, true);
             openButton.Size = new Size(104, 30);
             openButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             openButton.Location = new Point(ClientSize.Width - 218, 13);
-            openButton.Click += delegate
-            {
-                RowTag tag = corkPanel.Visible ? corkSelection : SelectedRowTag();
-                OpenTag(tag);
-            };
+            openButton.Click += delegate { OpenTag(CurrentSelectionTag()); };
             var closeButton = MakeButton("Close", this.palette, false);
             closeButton.Size = new Size(96, 30);
             closeButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -266,10 +275,27 @@ namespace Win7Note
             return outlineList.SelectedItems[0].Tag as RowTag;
         }
 
+        RowTag CurrentSelectionTag()
+        {
+            return corkPanel.Visible ? corkSelection : SelectedRowTag();
+        }
+
+        void ChooseAction(string action)
+        {
+            RowTag tag = CurrentSelectionTag();
+            if (tag == null || string.IsNullOrEmpty(tag.Path)) return;
+            SelectedPath = tag.Path;
+            SelectedHeadingIndex = tag.HeadingIndex;
+            SelectedAction = action;
+            DialogResult = DialogResult.OK;
+            Close();
+        }
+
         void OpenTag(RowTag tag)
         {
             if (tag == null || string.IsNullOrEmpty(tag.Path)) return;
             SelectedPath = tag.Path;
+            SelectedAction = "open";
             SelectedHeadingIndex = tag.HeadingIndex;
             DialogResult = DialogResult.OK;
             Close();

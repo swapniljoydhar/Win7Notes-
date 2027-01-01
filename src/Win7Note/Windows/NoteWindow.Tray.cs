@@ -16,6 +16,7 @@ namespace Win7Note
             trayMenu = new ContextMenuStrip();
             trayMenu.Items.Add(Item("&Open Win7Note", Keys.None, delegate { ShowMainWindow(); }));
             trayMenu.Items.Add(Item("&New scratchpad", Keys.None, delegate { ShowNewScratch(); }));
+            trayMenu.Items.Add(Item("New &sticky note", Keys.None, delegate { NewStickyNote(); }));
             trayMenu.Items.Add(new ToolStripSeparator());
             startWithWindowsItem = Item("Start with &Windows", Keys.None, delegate { ToggleStartWithWindows(); });
             startWithWindowsItem.Checked = StartupRegistrar.IsEnabled();
@@ -96,6 +97,7 @@ namespace Win7Note
             floatingBar.MenuRequested = delegate { trayMenu.Show(Cursor.Position); };
             floatingBar.HideBarClicked = delegate { HideBarToTray(); };
             floatingBar.ThemeToggleClicked = delegate { SetTheme(UseDarkTheme() ? "Light" : "Dark"); };
+            floatingBar.StickyClicked = delegate { NewStickyNote(); };
             floatingBar.PositionCommitted = delegate
             {
                 settings.BarX = floatingBar.Left;

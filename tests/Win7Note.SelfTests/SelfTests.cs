@@ -58,7 +58,8 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("120k words / 20 tabs stress and instant TOC jump", TestStress120k),
                 new KeyValuePair<string, Action>("Studio: Patreon stats, planner outline, snapshots, export", TestStudioCore),
                 new KeyValuePair<string, Action>("ICS import: Google Calendar export to local routines", TestIcsImport),
-                new KeyValuePair<string, Action>("ICS import hardening: VTIMEZONE, splits, BYSETPOS, quirks", TestIcsImportHardening)
+                new KeyValuePair<string, Action>("ICS import hardening: VTIMEZONE, splits, BYSETPOS, quirks", TestIcsImportHardening),
+                new KeyValuePair<string, Action>("Desktop sticky notes store round trip", TestStickyNotes)
             };
             bool passed = true;
             foreach (KeyValuePair<string, Action> test in tests)
@@ -1360,6 +1361,50 @@ namespace Win7Note
             RoutineItem feb5 = FindDated(routines, "split@test|", "2027-02-05");
             Assert(feb5 != null && feb5.Minutes == 18 * 60, "Feb 5 must come from the split series at 18:00, got " + (feb5 == null ? "<missing>" : feb5.Minutes.ToString()));
             Assert(FindDated(routines, "split@test|R", "2027-02-07") != null, "split series must run Feb 5-7");
+        }
+
+
+        static void TestStickyNotes()
+        {
+            string root = TempDirectory("stickies");
+            try
+            {
+                Assert(StickyNoteStore.Load(root).Count == 0, "missing sticky file must load as empty");
+
+                var item = new StickyNoteItem
+                {
+                    Text = "Call the editor at six\nSecond line here",
+                    LinkedFile = "Novel/Chapter 3.md",
+                    X = 640,
+                    Y = 120,
+                    Width = 260,
+                    Height = 200,
+                    Visible = true,
+                    AlwaysOnTop = false,
+                    Opacity = 0.65
+                };
+                StickyNoteStore.Save(root, new List<StickyNoteItem> { item });
+
+                List<StickyNoteItem> loaded = StickyNoteStore.Load(root);
+                Assert(loaded.Count == 1, "sticky round trip must load one note, got " + loaded.Count);
+                StickyNoteItem back = loaded[0];
+                Assert(back.Text == item.Text && back.LinkedFile == item.LinkedFile, "sticky text/link must round trip");
+                Assert(back.X == 640 && back.Y == 120 && back.Width == 260 && back.Height == 200, "sticky geometry must round trip");
+                Assert(back.AlwaysOnTop == false && back.Visible && Math.Abs(back.Opacity - 0.65) < 0.001, "sticky flags/opacity must round trip");
+                Assert(back.FirstLine() == "Call the editor at six", "FirstLine wrong: " + back.FirstLine());
+
+                var fresh = new StickyNoteItem();
+                Assert(fresh.Width >= 170 && fresh.Height >= 110 && fresh.Visible && fresh.AlwaysOnTop && fresh.Opacity == 1.0, "sticky defaults wrong");
+                Assert(!string.IsNullOrEmpty(fresh.Id) && !string.IsNullOrEmpty(fresh.Created), "sticky id/created must default");
+
+                File.WriteAllText(StickyNoteStore.PathFor(root), "{not json", new UTF8Encoding(false));
+                try { File.Delete(StickyNoteStore.PathFor(root) + ".bak"); } catch { }
+                Assert(StickyNoteStore.Load(root).Count == 0, "corrupt sticky file must fall back to empty");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
         }
 
     }

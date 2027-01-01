@@ -17,6 +17,7 @@ namespace Win7Note
         public Action MenuRequested;
         public Action HideBarClicked;
         public Action ThemeToggleClicked;
+        public Action StickyClicked;
         public Action TopMostToggleClicked;
         public Action PositionCommitted;
 
@@ -34,6 +35,7 @@ namespace Win7Note
         BarIconButton themeButton;
         BarIconButton menuButton;
         BarIconButton searchButton;
+        BarIconButton stickyButton;
         BarIconButton closeButton;
         BarGrip grip;
         NotePalette palette;
@@ -63,7 +65,7 @@ namespace Win7Note
             grip.MouseDown += BarMouseDown;
             tips.SetToolTip(grip, "Drag to move");
 
-            caption = new BarCaption(palette) { Bounds = new Rectangle(S(26), 0, S(150), S(44)), Cursor = Cursors.Hand };
+            caption = new BarCaption(palette) { Bounds = new Rectangle(S(26), 0, S(116), S(44)), Cursor = Cursors.Hand };
             tips.SetToolTip(caption, "Show or hide the window — drag to move the bar");
             Point stateDown = Point.Empty;
             caption.MouseDown += delegate(object sender, MouseEventArgs e) { stateDown = e.Location; };
@@ -92,13 +94,14 @@ namespace Win7Note
             pinButton = MakeButton(BarIcon.Pin, "Always on top: on (click to unpin)", delegate { if (TopMostToggleClicked != null) TopMostToggleClicked(); });
             themeButton = MakeButton(BarIcon.Theme, "Switch light / dark theme", delegate { if (ThemeToggleClicked != null) ThemeToggleClicked(); });
             searchButton = MakeButton(BarIcon.Search, "Quick open note (Ctrl+P)", delegate { if (QuickOpenClicked != null) QuickOpenClicked(); });
+            stickyButton = MakeButton(BarIcon.Sticky, "New sticky note — pin it to your desktop", delegate { if (StickyClicked != null) StickyClicked(); });
             menuButton = MakeButton(BarIcon.Menu, "Menu (right-click the bar works too)", delegate { if (MenuRequested != null) MenuRequested(); });
             closeButton = MakeButton(BarIcon.Close, "Send bar to the system tray", delegate { if (HideBarClicked != null) HideBarClicked(); });
 
-            BarIconButton[] buttons = { newButton, pinButton, themeButton, searchButton, menuButton, closeButton };
+            BarIconButton[] buttons = { newButton, pinButton, themeButton, searchButton, stickyButton, menuButton, closeButton };
             for (int i = 0; i < buttons.Length; i++)
             {
-                buttons[i].Bounds = new Rectangle(S(180) + i * S(34), buttonY, buttonSize, buttonSize);
+                buttons[i].Bounds = new Rectangle(S(146) + i * S(34), buttonY, buttonSize, buttonSize);
                 Controls.Add(buttons[i]);
             }
             Controls.Add(caption);
