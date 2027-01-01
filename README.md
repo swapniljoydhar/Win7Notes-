@@ -22,6 +22,8 @@ A lightweight, native Windows desktop app for novelists: a Win 7-style frameless
 - Calendar & routine scheduler with alarms (even from the tray) and a next-session status readout
 - Writer's Zone panel — sprint timer, word target, today's agenda and novel tools together, live while you write
 - Interlinked novel tools: templates link to the Story Bible (new characters auto-register in its cast list), revision checklists are per-manuscript, routines can open a linked note, and backups include routines + checklists
+- Writing rhythm: net words written per day, a daily goal + streak and a last-7-days chart in the Writer's Zone
+- Routine sessions: a routine carries a word goal and sprint length, its alarm offers **Start writing** (opens/creates the linked chapter note, starts the sprint, tracks the goal)
 
 **3. Interactive TOC & Hybrid Organization**
 - Real nested `.md`/`.txt` folders on disk (Notebooks tree)

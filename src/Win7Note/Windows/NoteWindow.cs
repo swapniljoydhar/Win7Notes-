@@ -186,6 +186,7 @@ namespace Win7Note
             if ((settings.FontStyle & ~31) != 0) settings.FontStyle = 0;
             if (string.IsNullOrEmpty(settings.FontFamily)) settings.FontFamily = "Georgia";
             if (settings.WordTarget < 0 || settings.WordTarget > 10000000) settings.WordTarget = 50000;
+            if (settings.DailyWordGoal < 0 || settings.DailyWordGoal > 100000) settings.DailyWordGoal = 500;
             settings.SprintMinutes = SprintClock.ClampMinutes(settings.SprintMinutes);
             if (string.IsNullOrEmpty(settings.NotesFolder))
                 settings.NotesFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Win7Notes");
@@ -421,7 +422,7 @@ namespace Win7Note
             "Ctrl+P quick-opens any note in your notebooks by fuzzy name — type a few letters, Enter opens, a new name creates the note. The toolbar under the menu holds New / Open / Save / Quick Open / Find / Templates / Preview / Zen / Settings. View > Typewriter mode keeps the current line centred while you write.\n\n" +
             "## Outline, document view and schedule\n" +
             "The sidebar outline recognises # headings, underlined titles, and standalone Chapter/Part lines — click any entry (or press Ctrl+J) to jump there, and the entry you are writing under stays highlighted. Press F9 for a rendered document view, like a word processor, with its own clickable outline. Novel > Calendar & routine (Ctrl+Shift+C) keeps your writing appointments — set a time and how early to be reminded, and alarms ring even while Win7Note sits in the tray.\n\n" +
-            "Writer's Zone (Novel menu or toolbar) gathers your sprint timer, word target, today's schedule and the novel tools into one panel beside the editor, updating live as you write.\n\n" +
+            "Writer's Zone (Novel menu or toolbar) gathers your sprint timer, word target, today's schedule and the novel tools into one panel beside the editor, updating live as you write. The Writing rhythm card credits net words written each day toward a daily goal and streak, and routines can carry a session word goal and sprint length, open (or create) a linked chapter note, and offer Start writing from their alarm.\n\n" +
             "## Editing and privacy\n" +
             "Ctrl+F finds, Ctrl+H replaces, F7 checks spelling, F9 previews Markdown. Ctrl+Shift+H blurs the screen (or press H when the editor is not focused); press H or Esc to return.\n";
 
@@ -489,6 +490,7 @@ namespace Win7Note
             if (document.Tags == null) document.Tags = new List<string>();
             RestoreTagsForDocument(document);
             document.ParseLinks();
+            SeedActivityBaseline(document);
             documents.Add(document);
             var page = new TabPage(document.Title) { Tag = document, ToolTipText = document.FilePath };
             tabs.TabPages.Add(page);
@@ -646,6 +648,7 @@ namespace Win7Note
                 if (answer == DialogResult.Cancel) return;
                 if (answer == DialogResult.Yes && !SaveDocument(document, false)) return;
             }
+            TrackWritingActivity(document);
             int index = documents.IndexOf(document);
             if (index < 0) return;
             NoteDocument selectedBefore = current;
@@ -678,6 +681,8 @@ namespace Win7Note
             try
             {
                 SaveEditorState();
+                foreach (NoteDocument document in documents) TrackWritingActivity(document);
+                SaveWritingActivityIfDirty();
                 var data = new SessionData();
                 foreach (NoteDocument document in documents) data.Tabs.Add(document.ToState());
                 data.ActiveIndex = Math.Max(0, tabs.SelectedIndex);

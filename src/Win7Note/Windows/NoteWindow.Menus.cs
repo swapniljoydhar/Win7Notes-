@@ -391,6 +391,8 @@ namespace Win7Note
                 settings.ReminderSound = dialog.ReminderSoundValue;
                 settings.WordTarget = dialog.WordTargetValue;
                 settings.SprintMinutes = SprintClock.ClampMinutes(dialog.SprintMinutesValue);
+                settings.DailyWordGoal = Math.Max(0, Math.Min(100000, dialog.DailyWordGoalValue));
+                RefreshWriterZoneActivity();
                 if (!string.IsNullOrWhiteSpace(dialog.NotesFolderValue)) settings.NotesFolder = dialog.NotesFolderValue;
                 if (dialog.SelectedFont != null)
                 {
@@ -416,7 +418,7 @@ namespace Win7Note
         static string VersionText()
         {
             var version = typeof(NoteWindow).Assembly.GetName().Version;
-            return version == null ? "2.4.0" : version.ToString();
+            return version == null ? "2.5.0" : version.ToString();
         }
 
     }

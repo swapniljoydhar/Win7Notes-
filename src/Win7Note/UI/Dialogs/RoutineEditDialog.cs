@@ -24,6 +24,9 @@ namespace Win7Note
         readonly ComboBox leadBox;
         readonly CheckBox enabledBox;
         readonly TextBox linkedBox;
+        readonly CheckBox ensureBox;
+        readonly NumericUpDown goalBox;
+        readonly NumericUpDown sprintBox;
         readonly string notesRoot;
 
         public RoutineItem Result { get; private set; }
@@ -40,7 +43,7 @@ namespace Win7Note
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = false;
-            ClientSize = new Size(520, 548);
+            ClientSize = new Size(520, 662);
             BackColor = this.palette.Panel;
             ForeColor = this.palette.Text;
             Font = new Font("Segoe UI", 9f);
@@ -192,6 +195,48 @@ namespace Win7Note
             pickButton.Click += delegate { PickLinkedNote(); };
             body.Controls.Add(pickButton);
 
+            ensureBox = new CheckBox
+            {
+                Text = "Create the linked note if it doesn't exist yet (starter page included)",
+                Checked = source.EnsureLinkedNote,
+                AutoSize = true,
+                ForeColor = this.palette.Text,
+                BackColor = this.palette.Panel,
+                Location = new Point(0, linkedY + 56)
+            };
+            body.Controls.Add(ensureBox);
+
+            int sessionY = linkedY + 86;
+            body.Controls.Add(new Label { Text = "Session goal", ForeColor = this.palette.Text, AutoSize = true, Location = new Point(0, sessionY) });
+            goalBox = new NumericUpDown
+            {
+                Minimum = 0,
+                Maximum = 1000000,
+                Increment = 100,
+                ThousandsSeparator = true,
+                Width = 100,
+                Location = new Point(150, sessionY - 3),
+                BackColor = this.palette.Editor,
+                ForeColor = this.palette.Text,
+                Value = Math.Max(0, Math.Min(1000000, source.GoalWords))
+            };
+            body.Controls.Add(goalBox);
+            body.Controls.Add(new Label { Text = "words in this note (0 = none)", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(258, sessionY) });
+
+            body.Controls.Add(new Label { Text = "Sprint", ForeColor = this.palette.Text, AutoSize = true, Location = new Point(0, sessionY + 34) });
+            sprintBox = new NumericUpDown
+            {
+                Minimum = 0,
+                Maximum = 60,
+                Width = 100,
+                Location = new Point(150, sessionY + 31),
+                BackColor = this.palette.Editor,
+                ForeColor = this.palette.Text,
+                Value = Math.Max(0, Math.Min(60, source.SprintMinutes))
+            };
+            body.Controls.Add(sprintBox);
+            body.Controls.Add(new Label { Text = "minutes for this routine (0 = my sprint setting)", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(258, sessionY + 34) });
+
             onceRadio.CheckedChanged += delegate { UpdateKindControls(); };
             dailyRadio.CheckedChanged += delegate { UpdateKindControls(); };
             weeklyRadio.CheckedChanged += delegate { UpdateKindControls(); };
@@ -263,6 +308,15 @@ namespace Win7Note
             item.ReminderLeadMinutes = RoutineSchedule.LeadOptions[Math.Min(leadIndex, RoutineSchedule.LeadOptions.Length - 1)];
             item.Enabled = enabledBox.Checked;
             item.LinkedFile = RoutineSchedule.RelativeLinkedPath(notesRoot, (linkedBox.Text ?? "").Trim());
+            item.EnsureLinkedNote = ensureBox.Checked;
+            item.GoalWords = (int)goalBox.Value;
+            item.SprintMinutes = (int)sprintBox.Value;
+            if (item.EnsureLinkedNote && string.IsNullOrWhiteSpace(item.LinkedFile))
+            {
+                MessageBox.Show(this, "Ticking 'create the linked note' needs a note path — type one (e.g. Chapters\\Chapter 12.md) or use Pick note… next to the linked-note box.", "New routine", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                linkedBox.Focus();
+                return;
+            }
             if (item.Kind == "weekly" && item.DaysMask == 0)
             {
                 MessageBox.Show(this, "Pick at least one weekday for a weekly routine.", "New routine", MessageBoxButtons.OK, MessageBoxIcon.Information);

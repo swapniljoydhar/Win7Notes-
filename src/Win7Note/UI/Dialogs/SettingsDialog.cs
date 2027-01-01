@@ -31,6 +31,7 @@ namespace Win7Note
         Label folderLabel;
         string notesFolder;
         NumericUpDown wordTargetBox;
+        NumericUpDown dailyGoalBox;
         ComboBox sprintBox;
 
         public string ThemeValue { get; private set; }
@@ -47,6 +48,7 @@ namespace Win7Note
         public string NotesFolderValue { get; private set; }
         public int WordTargetValue { get; private set; }
         public int SprintMinutesValue { get; private set; }
+        public int DailyWordGoalValue { get; private set; }
 
         public SettingsDialog(AppSettings current, NotePalette palette, bool startWithWindows)
         {
@@ -216,6 +218,21 @@ namespace Win7Note
             sprintRow.Controls.Add(new Label { Text = "Sprint length:", ForeColor = this.palette.Text, AutoSize = true, Margin = new Padding(0, 5, 8, 0) });
             sprintRow.Controls.Add(sprintBox);
             notesBody.Controls.Add(sprintRow);
+            dailyGoalBox = new NumericUpDown
+            {
+                Minimum = 0,
+                Maximum = 100000,
+                Increment = 100,
+                ThousandsSeparator = true,
+                Width = 150,
+                BackColor = this.palette.Editor,
+                ForeColor = this.palette.Text,
+                Value = Math.Max(0, Math.Min(100000, current.DailyWordGoal))
+            };
+            var dailyRow = MakeRow();
+            dailyRow.Controls.Add(new Label { Text = "Daily word goal (0 = any writing counts):", ForeColor = this.palette.Text, AutoSize = true, Margin = new Padding(0, 5, 8, 0) });
+            dailyRow.Controls.Add(dailyGoalBox);
+            notesBody.Controls.Add(dailyRow);
             stack.Controls.Add(notesCard);
             FixCardHeights(stack);
         }
@@ -254,6 +271,7 @@ namespace Win7Note
             NotesFolderValue = notesFolder;
             WordTargetValue = (int)wordTargetBox.Value;
             SprintMinutesValue = SprintOptions[Math.Max(0, sprintBox.SelectedIndex)];
+            DailyWordGoalValue = (int)dailyGoalBox.Value;
         }
 
         void ChooseEditorFont()

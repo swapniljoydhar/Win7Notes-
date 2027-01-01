@@ -29,6 +29,10 @@ namespace Win7Note
         bool zoneSyncing;
         Label zoneTargetText;
         ProgressBar zoneTargetBar;
+        Label zoneActivityText;
+        ProgressBar zoneActivityBar;
+        Panel zoneActivityBars;
+        Label zoneActivityDetail;
         Label zoneTodayLabel;
         Label zoneNextLabel;
         ListBox zoneAgenda;
@@ -116,6 +120,7 @@ namespace Win7Note
         {
             RefreshWriterZoneSprint();
             RefreshWriterZoneTarget();
+            RefreshWriterZoneActivity();
             RefreshWriterZoneAgenda();
             RefreshWriterZoneProject(false);
         }
@@ -291,6 +296,58 @@ namespace Win7Note
             targetBody.Controls.Add(targetButton);
             writerZoneStack.Controls.Add(targetCard);
 
+            // --- Writing rhythm ---
+            FlowLayoutPanel activityBody;
+            Panel activityCard = MakeZoneCard("Writing rhythm", out activityBody);
+            zoneActivityText = new Label
+            {
+                Text = "",
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = palette.Text,
+                AutoSize = false,
+                Width = 240,
+                Height = 20,
+                Margin = new Padding(0, 0, 0, 4)
+            };
+            activityBody.Controls.Add(zoneActivityText);
+            zoneActivityBar = new ProgressBar
+            {
+                Width = 240,
+                Height = 10,
+                Minimum = 0,
+                Maximum = 100,
+                Value = 0,
+                BackColor = palette.Panel,
+                ForeColor = palette.Accent,
+                Margin = new Padding(0, 0, 0, 8)
+            };
+            activityBody.Controls.Add(zoneActivityBar);
+            zoneActivityBars = new Panel
+            {
+                Width = 240,
+                Height = 36,
+                BackColor = palette.Editor,
+                Margin = new Padding(0, 0, 0, 6)
+            };
+            zoneActivityBars.Paint += DrawActivityBars;
+            activityBody.Controls.Add(zoneActivityBars);
+            zoneActivityDetail = new Label
+            {
+                Text = "",
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = palette.Muted,
+                AutoSize = false,
+                Width = 240,
+                Height = 28,
+                Margin = new Padding(0, 0, 0, 6)
+            };
+            activityBody.Controls.Add(zoneActivityDetail);
+            var dailyGoalButton = MakeZoneButton("Set daily goal…", false);
+            dailyGoalButton.Width = 240;
+            dailyGoalButton.Click += delegate { PromptDailyWordGoal(); };
+            activityBody.Controls.Add(dailyGoalButton);
+            writerZoneStack.Controls.Add(activityCard);
+
             // --- Today ---
             FlowLayoutPanel todayBody;
             Panel todayCard = MakeZoneCard("Today's schedule", out todayBody);
@@ -332,10 +389,8 @@ namespace Win7Note
             zoneAgenda.MouseDoubleClick += delegate
             {
                 ZoneAgendaRow clicked = zoneAgenda.SelectedItem as ZoneAgendaRow;
-                if (clicked == null || string.IsNullOrWhiteSpace(clicked.Item.LinkedFile)) return;
-                string root = settings == null ? "" : PathSafety.NormalizeRoot(settings.NotesFolder);
-                string path = RoutineSchedule.ResolveLinkedPath(root, clicked.Item.LinkedFile);
-                if (!string.IsNullOrEmpty(path)) OpenFile(path);
+                if (clicked == null) return;
+                StartRoutineSession(clicked.Item, clicked.Occurrence, clicked.Item.GoalWords > 0 || clicked.Item.SprintMinutes > 0);
             };
             todayBody.Controls.Add(zoneAgenda);
             zoneNextLabel = new Label
@@ -441,17 +496,29 @@ namespace Win7Note
             zoneSprintBar.Value = done;
             if (zoneSprintToggle != null)
                 zoneSprintToggle.Text = sprintRunning ? "Pause" : (sprintRemaining > 0 ? "Resume" : "Start sprint");
+            bool hasSession = routineSessionGoalWords > 0 && routineSessionDocument != null;
+            bool sessionHere = hasSession && current == routineSessionDocument;
+            int sessionDelta = sessionHere ? RoutineSessionDelta() : 0;
+            bool goalMet = sessionHere && sessionDelta >= routineSessionGoalWords;
+            if (goalMet && !routineSessionCelebrated)
+            {
+                routineSessionCelebrated = true;
+                ShowStatusMessage("Session goal reached — " + sessionDelta.ToString("N0") + " of " + routineSessionGoalWords.ToString("N0") + " words for \"" + (routineSessionTitle ?? "") + "\".");
+            }
+            string sessionSuffix = !hasSession ? "" : sessionHere
+                ? (goalMet ? " · goal reached ✓" : " · goal " + sessionDelta.ToString("N0") + "/" + routineSessionGoalWords.ToString("N0"))
+                : " · goal is set in " + routineSessionDocument.Title;
             if (!string.IsNullOrEmpty(sprintResult) && !sprintRunning && sprintRemaining <= 0)
                 zoneSprintState.Text = sprintResult;
             else if (sprintRunning)
             {
                 int delta = (current == null ? 0 : current.WordCount) - sprintStartWords;
-                zoneSprintState.Text = "Writing… " + (delta >= 0 ? "+" : "") + delta.ToString("N0") + " words this sprint";
+                zoneSprintState.Text = "Writing… " + (delta >= 0 ? "+" : "") + delta.ToString("N0") + " words this sprint" + sessionSuffix;
             }
             else if (sprintRemaining > 0)
-                zoneSprintState.Text = "Paused — resume when ready.";
+                zoneSprintState.Text = "Paused — resume when ready." + sessionSuffix;
             else
-                zoneSprintState.Text = "Ready when you are.";
+                zoneSprintState.Text = sessionHere ? "Session goal: " + sessionDelta.ToString("N0") + " / " + routineSessionGoalWords.ToString("N0") + " words" + (goalMet ? " ✓" : "") : "Ready when you are.";
             zoneSyncing = true;
             int want = SprintClock.ClampMinutes(settings.SprintMinutes);
             for (int i = 0; i < SprintChoices.Length; i++)
@@ -638,7 +705,8 @@ namespace Win7Note
             }
             ZoneAgendaRow row = zoneRows[e.Index];
             bool isNext = zoneNextOccurrence.HasValue && row.Occurrence == zoneNextOccurrence.Value && !row.Done;
-            if (isNext)
+            bool isSession = !row.Done && routineSessionId != null && routineSessionId == row.Item.Id && routineSessionDate == row.Occurrence.Date;
+            if (isNext || isSession)
             {
                 using (var pen = new Pen(palette.Accent, 2f))
                     e.Graphics.DrawLine(pen, e.Bounds.Left + 1, e.Bounds.Top + 4, e.Bounds.Left + 1, e.Bounds.Bottom - 5);
@@ -656,7 +724,10 @@ namespace Win7Note
             TextRenderer.DrawText(e.Graphics, RoutineSchedule.TimeLabel(row.Item), zoneAgendaTimeFont,
                 new Rectangle(e.Bounds.X + 24, e.Bounds.Y, 52, e.Bounds.Height),
                 palette.Accent, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-            TextRenderer.DrawText(e.Graphics, row.Item.Title, Font,
+            string agendaTitle = row.Item.Title;
+            if (row.Item.GoalWords > 0) agendaTitle += " · " + row.Item.GoalWords.ToString("N0") + "w goal";
+            if (row.Item.SprintMinutes > 0) agendaTitle += " · " + row.Item.SprintMinutes + "m";
+            TextRenderer.DrawText(e.Graphics, agendaTitle, Font,
                 new Rectangle(e.Bounds.X + 80, e.Bounds.Y, e.Bounds.Width - 88, e.Bounds.Height),
                 row.Done ? palette.Muted : palette.Text,
                 TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);

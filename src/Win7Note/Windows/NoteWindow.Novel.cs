@@ -40,6 +40,7 @@ namespace Win7Note
             sprintTimer.Tick += delegate { SprintTimerTick(); };
             settings.SprintMinutes = SprintClock.ClampMinutes(settings.SprintMinutes);
             if (settings.WordTarget < 0 || settings.WordTarget > 10000000) settings.WordTarget = 50000;
+            InitWritingActivity();
 
             privacyOverlay = new Panel
             {
@@ -107,6 +108,7 @@ namespace Win7Note
 
         void UpdateTargetStatus()
         {
+            TrackWritingActivity();
             if (statusTarget == null) return;
             int words = current == null ? 0 : current.WordCount;
             int target = settings == null ? 0 : settings.WordTarget;
@@ -195,6 +197,17 @@ namespace Win7Note
             int wordsNow = current == null ? 0 : current.WordCount;
             int delta = wordsNow - sprintStartWords;
             sprintResult = "Sprint done · " + (delta >= 0 ? "+" : "") + delta.ToString("N0") + " words";
+            if (routineSessionGoalWords > 0 && routineSessionDocument != null && current == routineSessionDocument)
+            {
+                int sessionDelta = current.WordCount - routineSessionStartWords;
+                if (sessionDelta >= routineSessionGoalWords)
+                {
+                    sprintResult += " · session goal reached ✓";
+                    routineSessionCelebrated = true;
+                }
+                else
+                    sprintResult += " · " + Math.Max(0, sessionDelta).ToString("N0") + " of " + routineSessionGoalWords.ToString("N0") + " session goal";
+            }
             UpdateSprintLabel();
             ShowStatusMessage("Sprint complete (" + Math.Max(1, sprintTotalSeconds / 60) + " min) — " + (delta >= 0 ? "+" : "") + delta.ToString("N0") + " words.");
             try { SystemSounds.Asterisk.Play(); } catch { }

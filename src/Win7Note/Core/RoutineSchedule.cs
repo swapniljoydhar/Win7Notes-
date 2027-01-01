@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace Win7Note
 {
@@ -215,6 +216,57 @@ namespace Win7Note
             string root = PathSafety.NormalizeRoot(notesRoot);
             if (root.Length == 0) return linkedFile;
             return System.IO.Path.Combine(root, linkedFile.Replace('/', System.IO.Path.DirectorySeparatorChar));
+        }
+
+        // A routine can be "started" (from its alarm, the calendar or the zone)
+        // when it opens a note and/or carries a word goal or sprint override.
+        public static bool CanStartSession(RoutineItem item)
+        {
+            return item != null && (item.GoalWords > 0 || item.SprintMinutes > 0 || !string.IsNullOrWhiteSpace(item.LinkedFile));
+        }
+
+        public static int GoalPercent(int goalWords, int wordsWritten)
+        {
+            if (goalWords <= 0 || wordsWritten <= 0) return 0;
+            return Math.Min(100, (int)Math.Round(100.0 * wordsWritten / goalWords));
+        }
+
+        // One-line summary of a routine's alarm/goal/sprint/linked note, used in
+        // the calendar agenda, the reminder popup and the Writer's Zone.
+        public static string DetailLabel(RoutineItem item)
+        {
+            return DetailLabel(item, true);
+        }
+
+        public static string DetailLabel(RoutineItem item, bool includeAlarm)
+        {
+            if (item == null) return "";
+            var parts = new List<string>();
+            if (includeAlarm && item.HasReminder) parts.Add("Alarm: " + LeadLabel(item.ReminderLeadMinutes).ToLowerInvariant());
+            if (item.GoalWords > 0) parts.Add(item.GoalWords.ToString("N0") + "-word goal");
+            if (item.SprintMinutes > 0) parts.Add(item.SprintMinutes + "-min sprint");
+            if (!string.IsNullOrWhiteSpace(item.LinkedFile))
+            {
+                string fileName = Path.GetFileName(item.LinkedFile.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar));
+                if (fileName.Length > 0)
+                    parts.Add("Opens " + fileName + (item.EnsureLinkedNote ? " (creates if missing)" : ""));
+            }
+            return string.Join(" · ", parts.ToArray());
+        }
+
+        // Starter page for a linked note a routine creates on its first session.
+        public static string LinkedNoteStarter(RoutineItem item, string linkedPath, DateTime occurrence)
+        {
+            string normalized = (linkedPath ?? "").Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+            string title = Path.GetFileNameWithoutExtension(normalized);
+            if (string.IsNullOrWhiteSpace(title)) title = "Chapter";
+            string goalLine = item != null && item.GoalWords > 0 ? "Session goal: " + item.GoalWords.ToString("N0") + " words\n" : "";
+            string sprintLine = item != null && item.SprintMinutes > 0 ? "Sprint: " + item.SprintMinutes + "-minute session\n" : "";
+            return "# " + title + "\n\n"
+                + "Project: [[Story Bible]]\n\n"
+                + "Started from routine: " + (item == null ? "" : (item.Title ?? "")) + " — " + occurrence.ToString("dddd, MMMM d, yyyy") + "\n"
+                + goalLine + sprintLine
+                + "\n## Session notes\n\n";
         }
 
         public static string TimeLabel(RoutineItem item)

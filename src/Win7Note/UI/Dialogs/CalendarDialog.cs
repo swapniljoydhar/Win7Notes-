@@ -29,8 +29,9 @@ namespace Win7Note
         readonly Font smallFont;
         readonly List<AgendaRow> rows = new List<AgendaRow>();
 
-        // Set when the user double-clicks a routine with a linked note; the caller opens it.
-        public string LinkedFileToOpen { get; private set; }
+        // Set when the user double-clicks a routine that can be started; the caller starts its session.
+        public RoutineItem SessionToStart { get; private set; }
+        public DateTime SessionOccurrence { get; private set; }
 
         public CalendarDialog(List<RoutineItem> items, NotePalette palette, Action persist, string notesRoot)
         {
@@ -125,9 +126,10 @@ namespace Win7Note
             agenda.MouseDoubleClick += delegate
             {
                 AgendaRow row = agenda.SelectedItem as AgendaRow;
-                if (row != null && !string.IsNullOrWhiteSpace(row.Item.LinkedFile))
+                if (row != null && RoutineSchedule.CanStartSession(row.Item))
                 {
-                    LinkedFileToOpen = RoutineSchedule.ResolveLinkedPath(notesRoot, row.Item.LinkedFile);
+                    SessionToStart = row.Item;
+                    SessionOccurrence = row.Occurrence;
                     DialogResult = DialogResult.OK;
                     Close();
                 }
@@ -319,10 +321,9 @@ namespace Win7Note
                     new Rectangle(e.Bounds.X + 100, e.Bounds.Y + 20, e.Bounds.Width - 110, 14),
                     palette.Muted, TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             }
-            else if (item.HasReminder || !string.IsNullOrWhiteSpace(item.LinkedFile))
+            else if (item.HasReminder || !string.IsNullOrWhiteSpace(item.LinkedFile) || item.GoalWords > 0 || item.SprintMinutes > 0)
             {
-                string second = item.HasReminder ? "Alarm: " + RoutineSchedule.LeadLabel(item.ReminderLeadMinutes).ToLowerInvariant() : "";
-                if (!string.IsNullOrWhiteSpace(item.LinkedFile)) second = second.Length > 0 ? second + " · opens a linked note" : "Opens a linked note";
+                string second = RoutineSchedule.DetailLabel(item, true);
                 TextRenderer.DrawText(e.Graphics, second, smallFont,
                     new Rectangle(e.Bounds.X + 100, e.Bounds.Y + 20, e.Bounds.Width - 110, 14),
                     palette.Muted, TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);

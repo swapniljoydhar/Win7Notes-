@@ -35,16 +35,19 @@ namespace Win7Note
         void OpenCalendar()
         {
             if (!Visible) ShowMainWindow();
-            string linkedToOpen = null;
+            RoutineItem sessionToStart = null;
+            DateTime sessionOccurrence = DateTime.MinValue;
             using (var dialog = new CalendarDialog(routines, palette, PersistRoutines, PathSafety.NormalizeRoot(settings.NotesFolder)))
             {
                 dialog.ShowDialog(this);
-                linkedToOpen = dialog.LinkedFileToOpen;
+                sessionToStart = dialog.SessionToStart;
+                sessionOccurrence = dialog.SessionOccurrence;
             }
             RefreshWriterZoneAgenda();
             nextStatusCacheAt = DateTime.MinValue;
             UpdateStatus();
-            if (!string.IsNullOrEmpty(linkedToOpen)) OpenFile(linkedToOpen);
+            if (sessionToStart != null)
+                StartRoutineSession(sessionToStart, sessionOccurrence, sessionToStart.GoalWords > 0 || sessionToStart.SprintMinutes > 0);
         }
 
         void CheckRoutineAlarms()
@@ -86,6 +89,10 @@ namespace Win7Note
                 {
                     item.MarkDone(occurrence, true);
                     PersistRoutines();
+                }
+                else if (action == "start" && occurrence != DateTime.MinValue)
+                {
+                    StartRoutineSession(item, occurrence, true);
                 }
                 else if (action == "snooze")
                 {

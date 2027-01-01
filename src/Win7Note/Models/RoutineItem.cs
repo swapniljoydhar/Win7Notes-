@@ -23,6 +23,12 @@ namespace Win7Note
         public bool Enabled { get; set; }
         // Note this routine opens (full path, or relative to the notebooks folder with '/').
         public string LinkedFile { get; set; }
+        // Create the linked note (with a starter page) when a session starts and it is missing.
+        public bool EnsureLinkedNote { get; set; }
+        // Words to write during this routine's session in its note; 0 = no goal.
+        public int GoalWords { get; set; }
+        // Sprint length for this routine's sessions; 0 = use the global sprint setting.
+        public int SprintMinutes { get; set; }
         // yyyy-MM-dd dates on which this routine was marked done.
         public List<string> DoneDates { get; set; }
         // Alarm keys already fired (persisted so a restart does not re-ring the same alarm).
@@ -40,6 +46,9 @@ namespace Win7Note
             ReminderLeadMinutes = 15;
             Enabled = true;
             LinkedFile = "";
+            EnsureLinkedNote = false;
+            GoalWords = 0;
+            SprintMinutes = 0;
             DoneDates = new List<string>();
             FiredKeys = new List<string>();
         }
@@ -78,6 +87,9 @@ namespace Win7Note
                 ReminderLeadMinutes = ReminderLeadMinutes,
                 Enabled = Enabled,
                 LinkedFile = LinkedFile ?? "",
+                EnsureLinkedNote = EnsureLinkedNote,
+                GoalWords = GoalWords,
+                SprintMinutes = SprintMinutes,
                 DoneDates = DoneDates == null ? new List<string>() : new List<string>(DoneDates),
                 FiredKeys = FiredKeys == null ? new List<string>() : new List<string>(FiredKeys)
             };

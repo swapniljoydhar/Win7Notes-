@@ -47,6 +47,7 @@ namespace Win7Note
         public bool RemindersEnabled { get; set; }
         public bool ReminderSound { get; set; }
         public bool ShowWriterZone { get; set; }
+        public int DailyWordGoal { get; set; }
 
         public AppSettings()
         {
@@ -88,6 +89,7 @@ namespace Win7Note
             RemindersEnabled = true;
             ReminderSound = true;
             ShowWriterZone = false;
+            DailyWordGoal = 500;
         }
     }
 }

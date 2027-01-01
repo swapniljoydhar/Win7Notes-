@@ -53,6 +53,7 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("Routine store round trip", TestRoutineStoreRoundTrip),
                 new KeyValuePair<string, Action>("Per-manuscript revision checklists", TestRevisionPerFile),
                 new KeyValuePair<string, Action>("Template interlinking to Story Bible", TestTemplateInterlink),
+                new KeyValuePair<string, Action>("Writing activity streaks, totals and store", TestWritingActivity),
                 new KeyValuePair<string, Action>("120k words / 20 tabs stress and instant TOC jump", TestStress120k)
             };
             bool passed = true;
@@ -633,6 +634,7 @@ namespace Win7Note
             var settings = new AppSettings();
             Assert(settings.ShowToolbar && !settings.TypewriterMode, "Toolbar must default on, typewriter off");
             Assert(!settings.ShowWriterZone, "Writer's Zone panel must default hidden");
+            Assert(settings.DailyWordGoal == 500, "Daily word goal must default to 500");
             Assert(PathSafety.IsSkippedDirectory("node_modules") && PathSafety.IsSkippedDirectory(".git") && !PathSafety.IsSkippedDirectory("Characters"), "Skipped-directory helper misclassified a folder");
         }
 
@@ -692,6 +694,16 @@ namespace Win7Note
             Assert(RoutineSchedule.ResolveLinkedPath(zoneRoot, @"D:\Elsewhere\Note.md") == @"D:\Elsewhere\Note.md", "Absolute linked notes must be kept as-is");
             monday.MarkDone(new DateTime(2027, 1, 4), true);
             Assert(RoutineSchedule.DueAlarmKey(monday, new DateTime(2027, 1, 4, 18, 45, 0)) == null, "A completed occurrence must not ring");
+            Assert(!RoutineSchedule.CanStartSession(monday), "A plain routine must not be startable as a session");
+            var session = new RoutineItem { Title = "Evening drafting", Kind = "daily", Minutes = 19 * 60, ReminderLeadMinutes = 15, LinkedFile = "Chapters/Chapter 12.md", EnsureLinkedNote = true, GoalWords = 500, SprintMinutes = 25, Enabled = true };
+            Assert(RoutineSchedule.CanStartSession(session), "A routine with a goal/link must be startable");
+            Assert(RoutineSchedule.GoalPercent(500, 250) == 50 && RoutineSchedule.GoalPercent(500, 900) == 100 && RoutineSchedule.GoalPercent(0, 900) == 0, "Goal percent miscomputed");
+            string detail = RoutineSchedule.DetailLabel(session, true);
+            Assert(detail.IndexOf("500-word goal", StringComparison.Ordinal) >= 0 && detail.IndexOf("25-min sprint", StringComparison.Ordinal) >= 0 && detail.IndexOf("Chapter 12.md", StringComparison.Ordinal) >= 0 && detail.IndexOf("creates if missing", StringComparison.Ordinal) >= 0, "Routine detail label must mention goal, sprint and linked note, got: " + detail);
+            string starter = RoutineSchedule.LinkedNoteStarter(session, Path.Combine(zoneRoot, "Chapters", "Chapter 12.md"), new DateTime(2027, 1, 10));
+            Assert(starter.StartsWith("# Chapter 12"), "Starter note must be titled from its file name");
+            Assert(starter.IndexOf("[[Story Bible]]", StringComparison.Ordinal) >= 0, "Starter note must link to the Story Bible");
+            Assert(starter.IndexOf("Evening drafting", StringComparison.Ordinal) >= 0 && starter.IndexOf("500", StringComparison.Ordinal) >= 0, "Starter note must name the routine and its goal");
         }
 
         static void TestRoutineStoreRoundTrip()
@@ -701,7 +713,7 @@ namespace Win7Note
             {
                 var items = new List<RoutineItem>
                 {
-                    new RoutineItem { Title = "Evening drafting", Kind = "daily", Minutes = 19 * 60, ReminderLeadMinutes = 15 },
+                    new RoutineItem { Title = "Evening drafting", Kind = "daily", Minutes = 19 * 60, ReminderLeadMinutes = 15, GoalWords = 500, SprintMinutes = 25, EnsureLinkedNote = true },
                     new RoutineItem { Title = "Dentist", Kind = "once", Date = "2027-03-03", Minutes = 10 * 60, ReminderLeadMinutes = 1440, LinkedFile = "Chapters/Chapter 1.md" }
                 };
                 items[0].MarkDone(new DateTime(2027, 1, 1), true);
@@ -711,6 +723,7 @@ namespace Win7Note
                 Assert(loaded[0].Title == "Evening drafting" && loaded[0].Minutes == 19 * 60 && loaded[0].IsDone(new DateTime(2027, 1, 1)), "Daily routine fields/done state did not round trip");
                 Assert(loaded[1].Kind == "once" && loaded[1].Date == "2027-03-03" && loaded[1].ReminderLeadMinutes == 1440, "Once routine fields did not round trip");
                 Assert(loaded[1].LinkedFile == "Chapters/Chapter 1.md", "Linked note path did not round trip");
+                Assert(loaded[0].GoalWords == 500 && loaded[0].SprintMinutes == 25 && loaded[0].EnsureLinkedNote, "Routine session fields did not round trip");
                 Assert(RoutineStore.Load(Path.Combine(root, "missing")).Count == 0, "Missing routines file must load as empty");
             }
             finally
@@ -754,6 +767,42 @@ namespace Win7Note
             string bible = NoteTemplates.WithProjectLink(NoteTemplates.Find("story-bible").Build(""), "story-bible");
             Assert(bible.IndexOf("[[Story Bible]]", StringComparison.OrdinalIgnoreCase) < 0, "Story Bible must not link to itself");
             Assert(NoteTemplates.WithProjectLink(beat, "three-act") == beat, "Project linking must be idempotent");
+        }
+
+        static void TestWritingActivity()
+        {
+            var today = new DateTime(2027, 1, 10);
+            var days = new Dictionary<string, int>
+            {
+                { "2027-01-10", 600 }, { "2027-01-09", 500 }, { "2027-01-08", 499 },
+                { "2027-01-07", 1000 }, { "2027-01-05", 900 }
+            };
+            Assert(WritingActivity.Streak(days, today, 500) == 2, "Streak must stop at the first day below goal");
+            Assert(WritingActivity.TotalLastDays(days, today, 7) == 600 + 500 + 499 + 1000 + 900, "Last-7-days total miscomputed");
+            List<int> last = WritingActivity.LastDays(days, today, 7);
+            Assert(last.Count == 7 && last[6] == 600 && last[5] == 500 && last[0] == 0, "LastDays must be oldest-first including today");
+
+            var stillToday = new Dictionary<string, int> { { "2027-01-10", 10 }, { "2027-01-09", 600 }, { "2027-01-08", 600 } };
+            Assert(WritingActivity.Streak(stillToday, today, 500) == 2, "An in-progress today must not break yesterday's streak");
+            Assert(WritingActivity.Streak(stillToday, today.AddDays(1), 500) == 0, "Streak must break once a full day is missed");
+            var anyWriting = new Dictionary<string, int> { { "2027-01-10", 1 }, { "2027-01-09", 3 }, { "2027-01-08", 2 } };
+            Assert(WritingActivity.Streak(anyWriting, today, 0) == 3, "Goal 0 must count any writing day");
+            Assert(WritingActivity.Streak(null, today, 500) == 0 && WritingActivity.WordsOn(null, today) == 0, "Null history must be treated as empty");
+            Assert(WritingActivity.WordsOn(new Dictionary<string, int> { { "2027-01-10", -50 } }, today) == 0, "Negative net days must clamp to zero");
+
+            string root = TempDirectory("activity");
+            try
+            {
+                WritingActivityStore.Save(root, days);
+                Dictionary<string, int> loaded = WritingActivityStore.Load(root);
+                Assert(loaded.Count == days.Count && loaded["2027-01-07"] == 1000, "Activity store must round trip");
+                Assert(File.Exists(WritingActivityStore.PathFor(root)), "Activity store must write its file");
+                Assert(WritingActivityStore.Load(Path.Combine(root, "missing")).Count == 0, "Missing activity file must load as empty");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
         }
 
         static void TestFirstRunWelcome()
