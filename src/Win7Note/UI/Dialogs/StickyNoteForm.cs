@@ -10,10 +10,10 @@ namespace Win7Note
     // ghosted. It sticks exactly where you leave it — position, size, text
     // and visibility persist across restarts. Unowned top-level window, so it
     // stays on the desktop even when the main window hides to the tray.
-    public sealed class StickyNoteForm : Form
+    public sealed class StickyNoteForm : Form, IPaletteTarget
     {
         readonly StickyNoteItem item;
-        readonly NotePalette palette;
+        NotePalette palette;
         readonly Action<StickyNoteItem> persist;
         readonly Action<StickyNoteItem> openLinked;
         readonly Func<StickyNoteItem, bool> attachCurrent;
@@ -24,7 +24,9 @@ namespace Win7Note
         readonly Font bodyFont = new Font("Segoe UI", 10f);
         readonly Font smallFont = new Font("Segoe UI", 8.5f);
 
+        readonly Panel titlePanel;
         readonly Label titleLabel;
+        readonly Label gripLabel;
         readonly TextBox body;
         readonly Label footerLabel;
         readonly Button pinButton, menuButton, closeButton;
@@ -63,7 +65,7 @@ namespace Win7Note
             ForeColor = this.palette.Text;
             Font = new Font("Segoe UI", 9f);
 
-            var titlePanel = new Panel
+            titlePanel = new Panel
             {
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right,
                 Location = new Point(0, 0),
@@ -148,7 +150,7 @@ namespace Win7Note
             };
             Controls.Add(footerLabel);
 
-            var grip = new Label
+            gripLabel = new Label
             {
                 Text = "◢",
                 Font = smallFont,
@@ -159,27 +161,27 @@ namespace Win7Note
                 Cursor = Cursors.SizeNWSE,
                 TextAlign = ContentAlignment.BottomRight
             };
-            grip.MouseDown += delegate(object sender, MouseEventArgs e)
+            gripLabel.MouseDown += delegate(object sender, MouseEventArgs e)
             {
                 if (e.Button != MouseButtons.Left) return;
                 resizing = true;
                 resizeCursorStart = Cursor.Position;
                 resizeStartSize = Size;
             };
-            grip.MouseMove += delegate
+            gripLabel.MouseMove += delegate
             {
                 if (!resizing) return;
                 int w = Math.Max(170, resizeStartSize.Width + (Cursor.Position.X - resizeCursorStart.X));
                 int h = Math.Max(110, resizeStartSize.Height + (Cursor.Position.Y - resizeCursorStart.Y));
                 Size = new Size(w, h);
             };
-            grip.MouseUp += delegate
+            gripLabel.MouseUp += delegate
             {
                 if (!resizing) return;
                 resizing = false;
                 SaveGeometry();
             };
-            Controls.Add(grip);
+            Controls.Add(gripLabel);
 
             saveTimer = new Timer { Interval = 800 };
             saveTimer.Tick += delegate { saveTimer.Stop(); persist(this.item); };
@@ -205,14 +207,41 @@ namespace Win7Note
                 Size = new Size(22, 22),
                 Location = new Point(x, 3),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
-                TabStop = false,
-                BackColor = this.palette.Panel,
-                ForeColor = this.palette.Text
+                TabStop = false
             };
-            button.FlatAppearance.BorderSize = 0;
-            button.FlatAppearance.MouseOverBackColor = this.palette.Hover;
-            button.FlatAppearance.MouseDownBackColor = this.palette.Selected;
+            StyleTitleButton(button);
             return button;
+        }
+
+        void StyleTitleButton(Button button)
+        {
+            button.BackColor = palette.Panel;
+            button.ForeColor = palette.Text;
+            button.FlatAppearance.BorderSize = 0;
+            button.FlatAppearance.MouseOverBackColor = palette.Hover;
+            button.FlatAppearance.MouseDownBackColor = palette.Selected;
+        }
+
+        // Recolours every surface in place when the theme changes — the form (and
+        // its window identity, focus and drag state) survives a theme switch.
+        public void ApplyPalette(NotePalette value)
+        {
+            if (value == null) return;
+            palette = value;
+            BackColor = palette.Editor;
+            ForeColor = palette.Text;
+            titlePanel.BackColor = palette.Panel;
+            titlePanel.Invalidate();
+            titleLabel.ForeColor = palette.Text;
+            StyleTitleButton(pinButton);
+            StyleTitleButton(menuButton);
+            StyleTitleButton(closeButton);
+            RefreshPinGlyph();
+            body.BackColor = palette.Editor;
+            body.ForeColor = palette.Text;
+            footerLabel.ForeColor = palette.Muted;
+            gripLabel.ForeColor = palette.Muted;
+            Invalidate(true);
         }
 
         void ClampToScreen()
@@ -273,7 +302,6 @@ namespace Win7Note
         ContextMenuStrip BuildMenu()
         {
             var menu = new ContextMenuStrip();
-            menu.Font = new Font("Segoe UI", 9f);
             var openItem = new ToolStripMenuItem("Open linked note");
             openItem.Enabled = !string.IsNullOrEmpty(item.LinkedFile);
             openItem.Click += delegate { openLinked(item); };
@@ -306,6 +334,19 @@ namespace Win7Note
             var deleteItem = new ToolStripMenuItem("Delete sticky");
             deleteItem.Click += delegate { deleteSticky(item); };
             menu.Items.Add(deleteItem);
+            // The context menu follows the theme too (it used to render with
+            // default system colours regardless of the active palette).
+            menu.Renderer = ModernMenuRenderer.Create(palette);
+            menu.BackColor = palette.Panel;
+            menu.ForeColor = palette.Text;
+            menu.Font = ModernMenuRenderer.MenuFont;
+            foreach (ToolStripItem menuItem in menu.Items)
+            {
+                menuItem.BackColor = palette.Panel;
+                menuItem.ForeColor = palette.Text;
+                menuItem.Font = ModernMenuRenderer.MenuFont;
+                menuItem.Padding = new Padding(10, 4, 10, 4);
+            }
             menu.Closed += delegate { menu.Dispose(); };
             return menu;
         }

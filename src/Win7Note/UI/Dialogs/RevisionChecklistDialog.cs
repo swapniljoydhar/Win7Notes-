@@ -3,9 +3,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.IO;
-using System.Text;
-using System.Text.RegularExpressions;
-using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -20,26 +17,6 @@ namespace Win7Note
         readonly List<TextBox> noteBoxes = new List<TextBox>();
         readonly Label progress;
         public string InsertMarkdown;
-
-        static Button MakeButton(string text, NotePalette p, bool primary = false)
-        {
-            var btn = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30 };
-            btn.FlatAppearance.BorderColor = p.Border;
-            btn.FlatAppearance.MouseOverBackColor = p.Hover;
-            btn.FlatAppearance.MouseDownBackColor = p.Selected;
-            if (primary)
-            {
-                btn.BackColor = p.Accent;
-                btn.ForeColor = p.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
-                btn.FlatAppearance.BorderColor = p.Accent;
-            }
-            else
-            {
-                btn.BackColor = p.Panel;
-                btn.ForeColor = p.Text;
-            }
-            return btn;
-        }
 
         public RevisionChecklistDialog(string dataDirectory, string documentKey, string documentTitle, NotePalette palette)
         {
@@ -68,7 +45,7 @@ namespace Win7Note
             // Footer with primary/secondary button distinction
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 58, Padding = new Padding(16, 10, 16, 10), BackColor = this.palette.Panel };
             progress = new Label { AutoSize = true, ForeColor = this.palette.Muted, Location = new Point(18, 18) };
-            var insert = MakeButton("Insert into note", this.palette, true);
+            var insert = UIHelpers.MakeDialogButton("Insert into note", this.palette, true);
             insert.Size = new Size(126, 30);
             insert.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             insert.Location = new Point(footer.Width - 142, 12);
@@ -79,7 +56,7 @@ namespace Win7Note
                 DialogResult = DialogResult.OK;
                 Close();
             };
-            var close = MakeButton("Save & close", this.palette, false);
+            var close = UIHelpers.MakeDialogButton("Save & close", this.palette, false);
             close.Size = new Size(116, 30);
             close.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             close.Location = new Point(footer.Width - 266, 12);

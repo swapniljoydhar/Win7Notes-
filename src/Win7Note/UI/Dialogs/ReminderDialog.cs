@@ -107,13 +107,13 @@ namespace Win7Note
                 WrapContents = false,
                 BackColor = this.palette.Panel
             };
-            var doneButton = MakeButton("Done — mark complete", true);
+            var doneButton = UIHelpers.MakeDialogButton("Done — mark complete", palette, true, true);
             doneButton.Click += delegate { ResultAction = "done"; DialogResult = DialogResult.OK; Close(); };
-            var snoozeButton = MakeButton("Snooze 5 min", false);
+            var snoozeButton = UIHelpers.MakeDialogButton("Snooze 5 min", palette, false, true);
             snoozeButton.Click += delegate { ResultAction = "snooze"; DialogResult = DialogResult.OK; Close(); };
-            var dismissButton = MakeButton("Dismiss", false);
+            var dismissButton = UIHelpers.MakeDialogButton("Dismiss", palette, false, true);
             dismissButton.Click += delegate { ResultAction = "dismiss"; DialogResult = DialogResult.OK; Close(); };
-            var startButton = MakeButton("Start writing", false);
+            var startButton = UIHelpers.MakeDialogButton("Start writing", palette, false, true);
             startButton.Click += delegate { ResultAction = "start"; DialogResult = DialogResult.OK; Close(); };
             buttons.Controls.Add(doneButton);
             buttons.Controls.Add(snoozeButton);
@@ -141,26 +141,6 @@ namespace Win7Note
         {
             if (disposing && soundTimer != null) soundTimer.Dispose();
             base.Dispose(disposing);
-        }
-
-        Button MakeButton(string text, bool primary)
-        {
-            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30, AutoSize = true, Padding = new Padding(10, 0, 10, 0) };
-            button.FlatAppearance.BorderColor = palette.Border;
-            button.FlatAppearance.MouseOverBackColor = palette.Hover;
-            button.FlatAppearance.MouseDownBackColor = palette.Selected;
-            if (primary)
-            {
-                button.BackColor = palette.Accent;
-                button.ForeColor = palette.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
-                button.FlatAppearance.BorderColor = palette.Accent;
-            }
-            else
-            {
-                button.BackColor = palette.Panel;
-                button.ForeColor = palette.Text;
-            }
-            return button;
         }
     }
 }

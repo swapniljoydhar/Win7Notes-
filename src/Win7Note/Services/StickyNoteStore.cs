@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Web.Script.Serialization;
 
 namespace Win7Note
 {
@@ -18,9 +17,7 @@ namespace Win7Note
 
         public static List<StickyNoteItem> Load(string dataDirectory)
         {
-            string path = PathFor(dataDirectory);
-            List<StickyNoteItem> loaded = TryRead(path);
-            if (loaded == null) loaded = TryRead(path + ".bak");
+            List<StickyNoteItem> loaded = JsonFileStore.LoadWithBackup<List<StickyNoteItem>>(PathFor(dataDirectory));
             if (loaded == null) return new List<StickyNoteItem>();
             loaded.RemoveAll(delegate(StickyNoteItem item) { return item == null; });
             foreach (StickyNoteItem item in loaded)
@@ -37,22 +34,9 @@ namespace Win7Note
             return loaded;
         }
 
-        static List<StickyNoteItem> TryRead(string path)
-        {
-            try
-            {
-                if (!File.Exists(path)) return null;
-                var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-                return serializer.Deserialize<List<StickyNoteItem>>(File.ReadAllText(path));
-            }
-            catch { return null; }
-        }
-
         public static void Save(string dataDirectory, List<StickyNoteItem> items)
         {
-            Directory.CreateDirectory(dataDirectory);
-            var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-            SessionStore.WriteAtomic(PathFor(dataDirectory), serializer.Serialize(items ?? new List<StickyNoteItem>()));
+            JsonFileStore.SaveAtomic(PathFor(dataDirectory), items ?? new List<StickyNoteItem>());
         }
     }
 }

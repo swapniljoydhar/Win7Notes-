@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Web.Script.Serialization;
 
 namespace Win7Note
 {
@@ -20,16 +19,13 @@ namespace Win7Note
 
         public static Dictionary<string, string> Load(string dataDirectory)
         {
-            string path = PathFor(dataDirectory);
-            Dictionary<string, string> loaded = TryRead(path);
-            if (loaded == null) loaded = TryRead(path + ".bak");
+            Dictionary<string, string> loaded = JsonFileStore.LoadWithBackup<Dictionary<string, string>>(PathFor(dataDirectory));
             if (loaded == null) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             return new Dictionary<string, string>(loaded, StringComparer.OrdinalIgnoreCase);
         }
 
         public static void Save(string dataDirectory, IDictionary<string, string> log)
         {
-            Directory.CreateDirectory(dataDirectory);
             var copy = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             if (log != null)
                 foreach (KeyValuePair<string, string> pair in log)
@@ -44,19 +40,7 @@ namespace Win7Note
                 });
                 for (int i = 0; i < keys.Count - MaxEntries; i++) copy.Remove(keys[i]);
             }
-            var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-            SessionStore.WriteAtomic(PathFor(dataDirectory), serializer.Serialize(copy));
-        }
-
-        static Dictionary<string, string> TryRead(string path)
-        {
-            try
-            {
-                if (!File.Exists(path)) return null;
-                var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-                return serializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(path));
-            }
-            catch { return null; }
+            JsonFileStore.SaveAtomic(PathFor(dataDirectory), copy);
         }
     }
 }

@@ -80,11 +80,11 @@ namespace Win7Note
             body.Panel1.Controls.Add(calendar);
 
             var leftButtons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, Padding = new Padding(8, 6, 8, 0), BackColor = this.palette.Panel, WrapContents = false };
-            var todayButton = MakeButton("Today", false);
+            var todayButton = UIHelpers.MakeDialogButton("Today", palette, false, true);
             todayButton.Click += delegate { calendar.SelectionStart = DateTime.Today; calendar.SetDate(DateTime.Today); RefreshAgenda(); };
-            var newButton = MakeButton("New routine", true);
+            var newButton = UIHelpers.MakeDialogButton("New routine", palette, true, true);
             newButton.Click += delegate { EditRoutine(null); };
-            var importButton = MakeButton("Import .ics…", false);
+            var importButton = UIHelpers.MakeDialogButton("Import .ics…", palette, false, true);
             importButton.Click += delegate { ImportIcsFiles(); };
             leftButtons.Controls.Add(todayButton);
             leftButtons.Controls.Add(newButton);
@@ -95,17 +95,17 @@ namespace Win7Note
             var presetPanel = new Panel { Dock = DockStyle.Top, Height = 186, Padding = new Padding(8, 4, 8, 6), BackColor = this.palette.Panel };
             presetPanel.Controls.Add(presetLabel);
             var presetRow = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 22, 0, 0), WrapContents = true, BackColor = this.palette.Panel };
-            var morning = MakeButton("Morning pages", false);
+            var morning = UIHelpers.MakeDialogButton("Morning pages", palette, false, true);
             morning.Click += delegate { AddPreset("Morning pages — 10 minutes of anything", "daily", 0, 8 * 60, 10, 750, 10, false); };
-            var evening = MakeButton("Evening drafting", false);
+            var evening = UIHelpers.MakeDialogButton("Evening drafting", palette, false, true);
             evening.Click += delegate { AddPreset("Evening drafting session", "daily", 0, 19 * 60, 15, 1000, 25, false); };
-            var weekly = MakeButton("Weekly review (Sun)", false);
+            var weekly = UIHelpers.MakeDialogButton("Weekly review (Sun)", palette, false, true);
             weekly.Click += delegate { AddPreset("Weekly chapter review", "weekly", RoutineSchedule.MaskFor(DayOfWeek.Sunday), 17 * 60, 60, 0, 0, false); };
-            var release = MakeButton("Release chapter", false);
+            var release = UIHelpers.MakeDialogButton("Release chapter", palette, false, true);
             release.Click += delegate { AddPreset("Release chapter", "daily", 0, 12 * 60, 10, 0, 0, true); };
-            var ahead = MakeButton("Write ahead (advance)", false);
+            var ahead = UIHelpers.MakeDialogButton("Write ahead (advance)", palette, false, true);
             ahead.Click += delegate { AddPreset("Write ahead — advance chapters", "daily", 0, 17 * 60, 15, 2000, 45, false); };
-            var patreonEarly = MakeButton("Patreon early chapter", false);
+            var patreonEarly = UIHelpers.MakeDialogButton("Patreon early chapter", palette, false, true);
             patreonEarly.Click += delegate { AddPreset("Patreon early-access chapter", "daily", 0, 18 * 60, 10, 0, 0, false); };
             presetRow.Controls.Add(morning);
             presetRow.Controls.Add(evening);
@@ -151,9 +151,9 @@ namespace Win7Note
             body.Panel2.Controls.Add(agenda);
 
             var agendaButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(10, 8, 10, 0), FlowDirection = FlowDirection.RightToLeft, WrapContents = false, BackColor = this.palette.Panel };
-            var editButton = MakeButton("Edit…", false);
+            var editButton = UIHelpers.MakeDialogButton("Edit…", palette, false, true);
             editButton.Click += delegate { EditSelected(); };
-            var deleteButton = MakeButton("Delete", false);
+            var deleteButton = UIHelpers.MakeDialogButton("Delete", palette, false, true);
             deleteButton.Click += delegate { DeleteSelected(); };
             agendaButtons.Controls.Add(editButton);
             agendaButtons.Controls.Add(deleteButton);
@@ -387,26 +387,6 @@ namespace Win7Note
                 if (errors.Count > 0) summary += "\n\nCould not read: " + string.Join("; ", errors.ToArray());
                 MessageBox.Show(this, summary, "Calendar imported", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
-        }
-
-        Button MakeButton(string text, bool primary)
-        {
-            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30, AutoSize = true, Padding = new Padding(9, 0, 9, 0) };
-            button.FlatAppearance.BorderColor = palette.Border;
-            button.FlatAppearance.MouseOverBackColor = palette.Hover;
-            button.FlatAppearance.MouseDownBackColor = palette.Selected;
-            if (primary)
-            {
-                button.BackColor = palette.Accent;
-                button.ForeColor = palette.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
-                button.FlatAppearance.BorderColor = palette.Accent;
-            }
-            else
-            {
-                button.BackColor = palette.Panel;
-                button.ForeColor = palette.Text;
-            }
-            return button;
         }
     }
 }

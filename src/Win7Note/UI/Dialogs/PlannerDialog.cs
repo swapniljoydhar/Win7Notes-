@@ -48,13 +48,13 @@ namespace Win7Note
             var header = new Panel { Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Location = new Point(0, 0), Size = new Size(880, 64), BackColor = this.palette.Panel };
             header.Controls.Add(new Label { Text = "Novel planner", Font = new Font("Georgia", 16f), ForeColor = this.palette.Text, AutoSize = true, Location = new Point(16, 6) });
             header.Controls.Add(new Label { Text = "Binder outline and corkboard from your real files. Double-click a chapter or scene to open it there.", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 38) });
-            outlineButton = MakeButton("Binder outline", this.palette, false);
+            outlineButton = UIHelpers.MakeDialogButton("Binder outline", this.palette, false);
             outlineButton.Size = new Size(104, 30);
             outlineButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             outlineButton.Location = new Point(ClientSize.Width - 226, 17);
             outlineButton.Click += delegate { ShowOutline(); };
             header.Controls.Add(outlineButton);
-            corkButton = MakeButton("Corkboard", this.palette, false);
+            corkButton = UIHelpers.MakeDialogButton("Corkboard", this.palette, false);
             corkButton.Size = new Size(104, 30);
             corkButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             corkButton.Location = new Point(ClientSize.Width - 114, 17);
@@ -129,22 +129,22 @@ namespace Win7Note
             corkPanel.BringToFront(); // overlaps the outline; shown one paints on top
 
             var footer = new Panel { Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, Location = new Point(0, 504), Size = new Size(880, 56), BackColor = this.palette.Panel };
-            var snapshotButton = MakeButton("Snapshot selected chapter", this.palette, false);
+            var snapshotButton = UIHelpers.MakeDialogButton("Snapshot selected chapter", this.palette, false);
             snapshotButton.Size = new Size(172, 30);
             snapshotButton.Location = new Point(16, 13);
             snapshotButton.Click += delegate { ChooseAction("snapshot"); };
             footer.Controls.Add(snapshotButton);
-            var scheduleButton = MakeButton("Schedule writing session…", this.palette, false);
+            var scheduleButton = UIHelpers.MakeDialogButton("Schedule writing session…", this.palette, false);
             scheduleButton.Size = new Size(180, 30);
             scheduleButton.Location = new Point(196, 13);
             scheduleButton.Click += delegate { ChooseAction("schedule"); };
             footer.Controls.Add(scheduleButton);
-            var openButton = MakeButton("Open", this.palette, true);
+            var openButton = UIHelpers.MakeDialogButton("Open", this.palette, true);
             openButton.Size = new Size(104, 30);
             openButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             openButton.Location = new Point(ClientSize.Width - 218, 13);
             openButton.Click += delegate { OpenTag(CurrentSelectionTag()); };
-            var closeButton = MakeButton("Close", this.palette, false);
+            var closeButton = UIHelpers.MakeDialogButton("Close", this.palette, false);
             closeButton.Size = new Size(96, 30);
             closeButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             closeButton.Location = new Point(ClientSize.Width - 106, 13);
@@ -203,9 +203,7 @@ namespace Win7Note
         void SetToggle(Button button, bool active)
         {
             button.BackColor = active ? palette.Accent : palette.Panel;
-            button.ForeColor = active
-                ? (palette.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244))
-                : palette.Text;
+            button.ForeColor = active ? palette.AccentForeground : palette.Text;
         }
 
         Panel MakeCard(OutlineChapter chapter)
@@ -299,26 +297,6 @@ namespace Win7Note
             SelectedHeadingIndex = tag.HeadingIndex;
             DialogResult = DialogResult.OK;
             Close();
-        }
-
-        static Button MakeButton(string text, NotePalette p, bool primary)
-        {
-            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30 };
-            button.FlatAppearance.BorderColor = p.Border;
-            button.FlatAppearance.MouseOverBackColor = p.Hover;
-            button.FlatAppearance.MouseDownBackColor = p.Selected;
-            if (primary)
-            {
-                button.BackColor = p.Accent;
-                button.ForeColor = p.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
-                button.FlatAppearance.BorderColor = p.Accent;
-            }
-            else
-            {
-                button.BackColor = p.Panel;
-                button.ForeColor = p.Text;
-            }
-            return button;
         }
     }
 }

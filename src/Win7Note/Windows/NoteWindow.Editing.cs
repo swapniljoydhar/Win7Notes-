@@ -268,6 +268,24 @@ namespace Win7Note
             }
         }
 
+        void SetTreeHoverNode(TreeNode node)
+        {
+            if (node == treeHoverNode) return;
+            TreeNode old = treeHoverNode;
+            treeHoverNode = node;
+            if (old != null && old.Bounds.Width > 0) filesTree.Invalidate(Rectangle.Inflate(old.Bounds, 2, 2));
+            if (node != null && node.Bounds.Width > 0) filesTree.Invalidate(Rectangle.Inflate(node.Bounds, 2, 2));
+        }
+
+        // RichTextBox has no "default selection colour" API: the back colour only
+        // sticks when set on a live selection, so tint it as selections are made.
+        void TintEditorSelection()
+        {
+            if (loadingEditor || palette == null) return;
+            if (editor.SelectionLength > 0 && editor.SelectionBackColor != palette.AccentSoft)
+                editor.SelectionBackColor = palette.AccentSoft;
+        }
+
         static GraphicsPath RoundedRow(Rectangle bounds)
         {
             var path = new GraphicsPath();
@@ -530,7 +548,7 @@ namespace Win7Note
             if (tocFilterBox != null) { tocFilterBox.BackColor = palette.Editor; tocFilterBox.ForeColor = palette.Text; }
             if (statusNext != null) statusNext.ForeColor = palette.Muted;
             if (documentViewOn) RenderDocumentView();
-            RecreateStickiesForPalette();
+            ApplyPaletteToStickies();
             if (writerZonePanel != null) BuildWriterZoneContent();
             if (tagsFilterBox != null) { tagsFilterBox.BackColor = palette.Editor; tagsFilterBox.ForeColor = palette.Text; }
             if (globalSearchBox != null) { globalSearchBox.BackColor = palette.Editor; globalSearchBox.ForeColor = palette.Text; }

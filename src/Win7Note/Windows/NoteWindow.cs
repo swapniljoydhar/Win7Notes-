@@ -3,8 +3,6 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
@@ -213,7 +211,6 @@ namespace Win7Note
             }
         }
 
-
         void PaintSplitter(SplitContainer split, PaintEventArgs e)
         {
             if (palette == null) return;
@@ -281,26 +278,8 @@ namespace Win7Note
                 DrawMode = TreeViewDrawMode.OwnerDrawText
             };
             filesTree.DrawNode += DrawTreeNode;
-            filesTree.MouseMove += delegate(object sender, MouseEventArgs e)
-            {
-                TreeNode node = filesTree.GetNodeAt(e.Location);
-                if (node != treeHoverNode)
-                {
-                    TreeNode old = treeHoverNode;
-                    treeHoverNode = node;
-                    if (old != null && old.Bounds.Width > 0) filesTree.Invalidate(Rectangle.Inflate(old.Bounds, 2, 2));
-                    if (node != null && node.Bounds.Width > 0) filesTree.Invalidate(Rectangle.Inflate(node.Bounds, 2, 2));
-                }
-            };
-            filesTree.MouseLeave += delegate
-            {
-                if (treeHoverNode != null)
-                {
-                    TreeNode old = treeHoverNode;
-                    treeHoverNode = null;
-                    if (old.Bounds.Width > 0) filesTree.Invalidate(Rectangle.Inflate(old.Bounds, 2, 2));
-                }
-            };
+            filesTree.MouseMove += delegate(object sender, MouseEventArgs e) { SetTreeHoverNode(filesTree.GetNodeAt(e.Location)); };
+            filesTree.MouseLeave += delegate { SetTreeHoverNode(null); };
             filesTree.ImageList = TreeIcons.Create();
             filesTree.BeforeExpand += delegate(object sender, TreeViewCancelEventArgs e) { PopulateNode(e.Node); };
             filesTree.AfterExpand += delegate(object sender, TreeViewEventArgs e) { SetTreeNodeImage(e.Node, true); };
@@ -387,9 +366,7 @@ namespace Win7Note
             editor.TextChanged += EditorTextChanged;
             editor.SelectionChanged += delegate
             {
-                // Soft accent-tinted selection that follows the theme in both modes.
-                if (!loadingEditor && palette != null && editor.SelectionLength > 0 && editor.SelectionBackColor != palette.AccentSoft)
-                    editor.SelectionBackColor = palette.AccentSoft;
+                TintEditorSelection();
                 if (current != null && !loadingEditor)
                 {
                     current.SelectionStart = editor.SelectionStart;

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Web.Script.Serialization;
 
 namespace Win7Note
 {
@@ -29,9 +28,7 @@ namespace Win7Note
 
         public static RevisionChecklist Load(string dataDirectory)
         {
-            string path = PathFor(dataDirectory);
-            RevisionChecklist loaded = TryRead(path);
-            if (loaded == null) loaded = TryRead(path + ".bak");
+            RevisionChecklist loaded = JsonFileStore.LoadWithBackup<RevisionChecklist>(PathFor(dataDirectory));
             if (loaded == null || loaded.Passes == null || loaded.Passes.Count == 0) return RevisionChecklist.CreateDefault();
             loaded.Passes.RemoveAll(delegate(RevisionPass pass) { return pass == null; });
             if (loaded.Passes.Count == 0) return RevisionChecklist.CreateDefault();
@@ -40,9 +37,7 @@ namespace Win7Note
 
         public static void Save(string dataDirectory, RevisionChecklist checklist)
         {
-            Directory.CreateDirectory(dataDirectory);
-            var serializer = new JavaScriptSerializer();
-            SessionStore.WriteAtomic(PathFor(dataDirectory), serializer.Serialize(checklist));
+            JsonFileStore.SaveAtomic(PathFor(dataDirectory), checklist);
         }
 
         // Per-manuscript checklist: each note file gets its own five-pass progress
@@ -68,7 +63,6 @@ namespace Win7Note
                 Save(dataDirectory, checklist);
                 return;
             }
-            Directory.CreateDirectory(dataDirectory);
             Dictionary<string, RevisionChecklist> byFile = LoadByFile(dataDirectory);
             byFile[key] = checklist;
             while (byFile.Count > 1000)
@@ -78,39 +72,15 @@ namespace Win7Note
                 if (first == null) break;
                 byFile.Remove(first);
             }
-            var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-            SessionStore.WriteAtomic(PathForByFile(dataDirectory), serializer.Serialize(byFile));
+            JsonFileStore.SaveAtomic(PathForByFile(dataDirectory), byFile);
         }
 
         static Dictionary<string, RevisionChecklist> LoadByFile(string dataDirectory)
         {
-            string path = PathForByFile(dataDirectory);
-            Dictionary<string, RevisionChecklist> loaded = TryReadByFile(path);
-            if (loaded == null) loaded = TryReadByFile(path + ".bak");
+            Dictionary<string, RevisionChecklist> loaded =
+                JsonFileStore.LoadWithBackup<Dictionary<string, RevisionChecklist>>(PathForByFile(dataDirectory));
             if (loaded == null) return new Dictionary<string, RevisionChecklist>(StringComparer.OrdinalIgnoreCase);
             return new Dictionary<string, RevisionChecklist>(loaded, StringComparer.OrdinalIgnoreCase);
-        }
-
-        static RevisionChecklist TryRead(string path)
-        {
-            try
-            {
-                if (!File.Exists(path)) return null;
-                var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-                return serializer.Deserialize<RevisionChecklist>(File.ReadAllText(path));
-            }
-            catch { return null; }
-        }
-
-        static Dictionary<string, RevisionChecklist> TryReadByFile(string path)
-        {
-            try
-            {
-                if (!File.Exists(path)) return null;
-                var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-                return serializer.Deserialize<Dictionary<string, RevisionChecklist>>(File.ReadAllText(path));
-            }
-            catch { return null; }
         }
     }
 }

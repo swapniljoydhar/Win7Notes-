@@ -192,7 +192,7 @@ namespace Win7Note
             linkedFrame.Location = new Point(0, linkedY + 22);
             linkedFrame.Size = new Size(376, 30);
             body.Controls.Add(linkedFrame);
-            var pickButton = MakeButton("Pick note…", this.palette, false);
+            var pickButton = UIHelpers.MakeDialogButton("Pick note…", this.palette, false);
             pickButton.Size = new Size(100, 30);
             pickButton.Location = new Point(384, linkedY + 22);
             pickButton.Click += delegate { PickLinkedNote(); };
@@ -260,12 +260,12 @@ namespace Win7Note
             UpdateKindControls();
 
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 56, BackColor = this.palette.Panel };
-            var saveButton = MakeButton("Save routine", this.palette, true);
+            var saveButton = UIHelpers.MakeDialogButton("Save routine", this.palette, true);
             saveButton.Size = new Size(126, 30);
             saveButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             saveButton.Location = new Point(ClientSize.Width - 142, 13);
             saveButton.Click += delegate { Save(); };
-            var cancelButton = MakeButton("Cancel", this.palette, false);
+            var cancelButton = UIHelpers.MakeDialogButton("Cancel", this.palette, false);
             cancelButton.Size = new Size(96, 30);
             cancelButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             cancelButton.Location = new Point(ClientSize.Width - 246, 13);
@@ -353,26 +353,6 @@ namespace Win7Note
                 BackColor = palette.Panel,
                 Location = new Point(x, y)
             };
-        }
-
-        static Button MakeButton(string text, NotePalette p, bool primary)
-        {
-            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30 };
-            button.FlatAppearance.BorderColor = p.Border;
-            button.FlatAppearance.MouseOverBackColor = p.Hover;
-            button.FlatAppearance.MouseDownBackColor = p.Selected;
-            if (primary)
-            {
-                button.BackColor = p.Accent;
-                button.ForeColor = p.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
-                button.FlatAppearance.BorderColor = p.Accent;
-            }
-            else
-            {
-                button.BackColor = p.Panel;
-                button.ForeColor = p.Text;
-            }
-            return button;
         }
     }
 }

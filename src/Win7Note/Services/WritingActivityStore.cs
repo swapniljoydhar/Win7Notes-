@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Web.Script.Serialization;
 
 namespace Win7Note
 {
@@ -19,16 +18,13 @@ namespace Win7Note
 
         public static Dictionary<string, int> Load(string dataDirectory)
         {
-            string path = PathFor(dataDirectory);
-            Dictionary<string, int> loaded = TryRead(path);
-            if (loaded == null) loaded = TryRead(path + ".bak");
+            Dictionary<string, int> loaded = JsonFileStore.LoadWithBackup<Dictionary<string, int>>(PathFor(dataDirectory));
             if (loaded == null) return new Dictionary<string, int>();
             return loaded;
         }
 
         public static void Save(string dataDirectory, IDictionary<string, int> days)
         {
-            Directory.CreateDirectory(dataDirectory);
             var copy = new Dictionary<string, int>();
             if (days != null)
                 foreach (KeyValuePair<string, int> pair in days)
@@ -40,19 +36,7 @@ namespace Win7Note
                 keys.Sort(StringComparer.Ordinal);
                 for (int i = 0; i < keys.Count - MaxDays; i++) copy.Remove(keys[i]);
             }
-            var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-            SessionStore.WriteAtomic(PathFor(dataDirectory), serializer.Serialize(copy));
-        }
-
-        static Dictionary<string, int> TryRead(string path)
-        {
-            try
-            {
-                if (!File.Exists(path)) return null;
-                var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-                return serializer.Deserialize<Dictionary<string, int>>(File.ReadAllText(path));
-            }
-            catch { return null; }
+            JsonFileStore.SaveAtomic(PathFor(dataDirectory), copy);
         }
     }
 }

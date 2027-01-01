@@ -55,6 +55,23 @@ namespace Win7Note
             };
         }
 
+        // Colour of text drawn on an Accent fill (near-black on the bright dark-mode
+        // accent, white on the light-mode one). One definition for every primary button.
+        public Color AccentForeground
+        {
+            get { return Dark ? Color.FromArgb(24, 24, 24) : Color.White; }
+        }
+
+        public void StyleAccentButton(Button button)
+        {
+            button.BackColor = Accent;
+            button.ForeColor = AccentForeground;
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderColor = Accent;
+            button.FlatAppearance.MouseOverBackColor = ControlPaint.Dark(Accent, 0.07f);
+            button.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(Accent, 0.14f);
+        }
+
         public void StyleControls(Control root)
         {
             root.BackColor = Panel;
@@ -74,11 +91,7 @@ namespace Win7Note
                     if (button.DialogResult == DialogResult.OK)
                     {
                         // Primary action: solid accent fill, shading darker on hover/press.
-                        button.BackColor = Accent;
-                        button.ForeColor = Dark ? Color.FromArgb(24, 24, 24) : Color.White;
-                        button.FlatAppearance.BorderColor = Accent;
-                        button.FlatAppearance.MouseOverBackColor = ControlPaint.Dark(Accent, 0.07f);
-                        button.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(Accent, 0.14f);
+                        StyleAccentButton(button);
                     }
                     else
                     {

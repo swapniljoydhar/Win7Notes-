@@ -2,9 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -311,7 +308,6 @@ namespace Win7Note
             }
         }
 
-
         ToolStripButton AddToolbarButton(string text, string toolTip, EventHandler action)
         {
             var button = new ToolStripButton(text)
@@ -442,8 +438,7 @@ namespace Win7Note
         static string VersionText()
         {
             var version = typeof(NoteWindow).Assembly.GetName().Version;
-            return version == null ? "2.13.0" : version.ToString();
+            return version == null ? "2.14.0" : version.ToString();
         }
-
     }
 }

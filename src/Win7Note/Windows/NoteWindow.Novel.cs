@@ -290,7 +290,6 @@ namespace Win7Note
             }
         }
 
-
         // Registers a new character in the Story Bible's cast list (when one exists and
         // is not currently open with unsaved changes), so the project graph stays connected.
         void LinkCharacterInStoryBible(string root, string characterName)

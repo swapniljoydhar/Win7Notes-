@@ -222,19 +222,11 @@ namespace Win7Note
 
         // Theme changes replace the palette object; sticky forms captured the
         // old one, so rebuild the visible ones (geometry/text live in the items).
-        void RecreateStickiesForPalette()
+        // Theme changes replace the palette object; each sticky form recolors
+        // itself in place via IPaletteTarget (geometry/text live in the items).
+        void ApplyPaletteToStickies()
         {
-            if (stickyForms.Count == 0) return;
-            var visibleItems = new List<StickyNoteItem>();
-            foreach (StickyNoteForm form in stickyForms)
-                if (form.Visible) visibleItems.Add(form.Item);
-            var copy = new List<StickyNoteForm>(stickyForms);
-            foreach (StickyNoteForm form in copy)
-            {
-                form.AllowClose = true;
-                form.Close();
-            }
-            foreach (StickyNoteItem item in visibleItems) ShowSticky(item);
+            foreach (StickyNoteForm form in stickyForms) form.ApplyPalette(palette);
         }
 
         void RefreshStickyMenu()

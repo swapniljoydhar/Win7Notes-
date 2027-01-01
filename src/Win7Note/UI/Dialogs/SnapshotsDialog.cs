@@ -66,7 +66,7 @@ namespace Win7Note
             Controls.Add(list);
 
             var footer = new Panel { Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, Location = new Point(0, 362), Size = new Size(520, 58), BackColor = this.palette.Panel };
-            var snapshotButton = MakeButton("Snapshot current chapter", this.palette, false);
+            var snapshotButton = UIHelpers.MakeDialogButton("Snapshot current chapter", this.palette, false);
             snapshotButton.Size = new Size(168, 30);
             snapshotButton.Location = new Point(16, 13);
             snapshotButton.Click += delegate
@@ -75,12 +75,12 @@ namespace Win7Note
                 DialogResult = DialogResult.OK;
                 Close();
             };
-            var restoreButton = MakeButton("Restore selected…", this.palette, true);
+            var restoreButton = UIHelpers.MakeDialogButton("Restore selected…", this.palette, true);
             restoreButton.Size = new Size(132, 30);
             restoreButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             restoreButton.Location = new Point(ClientSize.Width - 242, 13);
             restoreButton.Click += delegate { ChooseRestore(); };
-            var closeButton = MakeButton("Close", this.palette, false);
+            var closeButton = UIHelpers.MakeDialogButton("Close", this.palette, false);
             closeButton.Size = new Size(96, 30);
             closeButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             closeButton.Location = new Point(ClientSize.Width - 102, 13);
@@ -115,26 +115,6 @@ namespace Win7Note
             SelectedSnapshotPath = item.Entry.FullPath;
             DialogResult = DialogResult.OK;
             Close();
-        }
-
-        static Button MakeButton(string text, NotePalette p, bool primary)
-        {
-            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30 };
-            button.FlatAppearance.BorderColor = p.Border;
-            button.FlatAppearance.MouseOverBackColor = p.Hover;
-            button.FlatAppearance.MouseDownBackColor = p.Selected;
-            if (primary)
-            {
-                button.BackColor = p.Accent;
-                button.ForeColor = p.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
-                button.FlatAppearance.BorderColor = p.Accent;
-            }
-            else
-            {
-                button.BackColor = p.Panel;
-                button.ForeColor = p.Text;
-            }
-            return button;
         }
     }
 }

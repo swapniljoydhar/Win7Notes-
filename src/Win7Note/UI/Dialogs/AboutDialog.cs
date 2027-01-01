@@ -47,7 +47,7 @@ namespace Win7Note
 
             var versionLabel = new Label
             {
-                Text = "Version " + (string.IsNullOrWhiteSpace(version) ? "2.13.0" : version),
+                Text = "Version " + (string.IsNullOrWhiteSpace(version) ? "2.14.0" : version),
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = this.palette.Accent,
                 AutoSize = true,
@@ -104,9 +104,9 @@ namespace Win7Note
                 WrapContents = false,
                 BackColor = this.palette.Panel
             };
-            var closeButton = MakeButton("Close", this.palette, true);
+            var closeButton = UIHelpers.MakeDialogButton("Close", this.palette, true, true);
             closeButton.Click += delegate { DialogResult = DialogResult.OK; Close(); };
-            var shortcutsButton = MakeButton("Keyboard shortcuts", this.palette, false);
+            var shortcutsButton = UIHelpers.MakeDialogButton("Keyboard shortcuts", this.palette, false, true);
             shortcutsButton.Click += delegate
             {
                 using (var dialog = new ShortcutsDialog(this.palette)) dialog.ShowDialog(this);
@@ -117,26 +117,6 @@ namespace Win7Note
             Controls.Add(footer);
             AcceptButton = closeButton;
             CancelButton = closeButton;
-        }
-
-        static Button MakeButton(string text, NotePalette p, bool primary)
-        {
-            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30, AutoSize = true, Padding = new Padding(10, 0, 10, 0) };
-            button.FlatAppearance.BorderColor = p.Border;
-            button.FlatAppearance.MouseOverBackColor = p.Hover;
-            button.FlatAppearance.MouseDownBackColor = p.Selected;
-            if (primary)
-            {
-                button.BackColor = p.Accent;
-                button.ForeColor = p.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
-                button.FlatAppearance.BorderColor = p.Accent;
-            }
-            else
-            {
-                button.BackColor = p.Panel;
-                button.ForeColor = p.Text;
-            }
-            return button;
         }
 
         static Bitmap DrawNoteIcon(int size)
