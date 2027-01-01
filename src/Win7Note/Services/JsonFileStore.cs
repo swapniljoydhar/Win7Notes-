@@ -23,7 +23,7 @@ namespace Win7Note
             return value;
         }
 
-        public static T TryRead<T>(string path)
+        public static T TryRead<T>(string path) where T : class
         {
             try
             {
