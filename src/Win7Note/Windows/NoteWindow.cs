@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.IO;
 using System.Text.RegularExpressions;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -40,6 +41,7 @@ namespace Win7Note
         TextBox tocFilterBox;
         int tocCurrentIndex = -1;
         ContextMenuStrip treeMenu;
+        Font themedMenuFont;
         Timer sessionTimer;
         Timer tocTimer;
         Timer statusTimer;
@@ -786,6 +788,9 @@ namespace Win7Note
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
+        [DllImport("user32.dll")]
+        static extern bool DestroyIcon(IntPtr hIcon);
+
         static Icon CreateNoteIcon()
         {
             // Flat accent rounded square with white note lines — matches the .ico asset.
@@ -812,7 +817,14 @@ namespace Win7Note
                     graphics.DrawLine(pen, 9, 16, 23, 16);
                     graphics.DrawLine(pen, 9, 21, 18, 21);
                 }
-                return Icon.FromHandle(bitmap.GetHicon());
+                // Clone into an owned icon and destroy the temporary handle:
+                // Icon.FromHandle does not own the HICON it was handed.
+                IntPtr handle = bitmap.GetHicon();
+                try
+                {
+                    using (var icon = Icon.FromHandle(handle)) return (Icon)icon.Clone();
+                }
+                finally { DestroyIcon(handle); }
             }
         }
 
@@ -832,21 +844,47 @@ namespace Win7Note
             sessionDirty = true;
         }
 
+        // The real disposal path (the tests go through it too): stop every timer
+        // and release the window-owned native resources that are not part of the
+        // control tree — tray icon, context menus, floating bar, sticky windows,
+        // cached document fonts, the privacy snapshot and the menu font. Left
+        // alone, each would leak handles for the life of the process (and, in
+        // the test host, accumulate across window instances).
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Program.EmergencySave = null;
+                StopAndDisposeTimer(sessionTimer);
+                StopAndDisposeTimer(tocTimer);
+                StopAndDisposeTimer(statusTimer);
+                StopAndDisposeTimer(statusMessageTimer);
+                StopAndDisposeTimer(sprintTimer);
+                StopAndDisposeTimer(routineTimer);
+                if (activeReminder != null) { activeReminder.Close(); activeReminder = null; }
+                foreach (StickyNoteForm form in stickyForms)
+                {
+                    form.AllowClose = true;
+                    form.Close();
+                    form.Dispose();
+                }
+                stickyForms.Clear();
+                DisposeDocumentViewFonts();
+                if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); trayIcon = null; }
+                if (floatingBar != null) { floatingBar.Dispose(); floatingBar = null; }
+                if (treeMenu != null) treeMenu.Dispose();
+                if (trayMenu != null) trayMenu.Dispose();
+                if (sprintMenu != null) sprintMenu.Dispose();
+                if (privacySnapshot != null) { privacySnapshot.Dispose(); privacySnapshot = null; }
+                if (themedMenuFont != null) { themedMenuFont.Dispose(); themedMenuFont = null; }
+                exitRequested = true;
+            }
+            base.Dispose(disposing);
+        }
+
         internal void DisposeForTests()
         {
-            Program.EmergencySave = null;
-            if (sessionTimer != null) { sessionTimer.Stop(); sessionTimer.Dispose(); }
-            if (tocTimer != null) { tocTimer.Stop(); tocTimer.Dispose(); }
-            if (statusTimer != null) { statusTimer.Stop(); statusTimer.Dispose(); }
-            if (sprintTimer != null) { sprintTimer.Stop(); sprintTimer.Dispose(); }
-            if (routineTimer != null) { routineTimer.Stop(); routineTimer.Dispose(); routineTimer = null; }
-            if (activeReminder != null) { activeReminder.Close(); activeReminder = null; }
-            DisposeDocumentViewFonts();
-            if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); trayIcon = null; }
-            if (floatingBar != null) { floatingBar.Dispose(); floatingBar = null; }
-            if (privacySnapshot != null) { privacySnapshot.Dispose(); privacySnapshot = null; }
-            exitRequested = true;
-            base.Dispose(true);
+            Dispose(true);
         }
     }
 }

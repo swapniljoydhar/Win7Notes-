@@ -39,6 +39,14 @@ namespace Win7Note
             Invalidate();
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            // wordsFont is only used for DrawText (never assigned to a control,
+            // so the framework will not dispose it for us).
+            if (disposing) wordsFont.Dispose();
+            base.Dispose(disposing);
+        }
+
         protected override void OnPaint(PaintEventArgs e)
         {
             if (palette == null) { base.OnPaint(e); return; }

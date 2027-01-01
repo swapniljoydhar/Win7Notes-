@@ -10,6 +10,7 @@ namespace Win7Note
     public sealed class AboutDialog : Form
     {
         readonly NotePalette palette;
+        readonly PictureBox iconBox;
 
         public AboutDialog(string version, NotePalette palette)
         {
@@ -26,7 +27,7 @@ namespace Win7Note
             ForeColor = this.palette.Text;
             Font = new Font("Segoe UI", 9f);
 
-            var iconBox = new PictureBox
+            iconBox = new PictureBox
             {
                 Location = new Point(22, 20),
                 Size = new Size(64, 64),
@@ -47,7 +48,7 @@ namespace Win7Note
 
             var versionLabel = new Label
             {
-                Text = "Version " + (string.IsNullOrWhiteSpace(version) ? "2.14.0" : version),
+                Text = "Version " + (string.IsNullOrWhiteSpace(version) ? "2.15.0" : version),
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = this.palette.Accent,
                 AutoSize = true,
@@ -117,6 +118,14 @@ namespace Win7Note
             Controls.Add(footer);
             AcceptButton = closeButton;
             CancelButton = closeButton;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            // PictureBox does not own its Image; free the generated icon bitmap
+            // instead of leaking one per About dialog.
+            if (disposing && iconBox != null && iconBox.Image != null) iconBox.Image.Dispose();
+            base.Dispose(disposing);
         }
 
         static Bitmap DrawNoteIcon(int size)

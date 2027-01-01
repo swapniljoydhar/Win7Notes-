@@ -123,6 +123,19 @@ namespace Win7Note
                 Region = new Region(region);
         }
 
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                // These field components are not in a components container, so the
+                // base form dispose would never release the timer's native handle
+                // or the tooltip window — and the bar is created/disposed per toggle.
+                if (positionSave != null) positionSave.Dispose();
+                tips.Dispose();
+            }
+            base.Dispose(disposing);
+        }
+
         protected override CreateParams CreateParams
         {
             get

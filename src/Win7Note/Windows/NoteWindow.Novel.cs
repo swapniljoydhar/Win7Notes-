@@ -104,6 +104,7 @@ namespace Win7Note
             sprintMenu.BackColor = palette.Panel;
             sprintMenu.ForeColor = palette.Text;
             sprintMenu.Renderer = ModernMenuRenderer.Create(palette);
+            sprintMenu.Font = ThemedMenuFont();
             StyleMenuItems(sprintMenu.Items);
         }
 

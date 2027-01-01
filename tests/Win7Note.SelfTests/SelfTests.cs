@@ -1428,7 +1428,7 @@ namespace Win7Note
                 Assert(max - min <= 4, "neutral surface must stay neutral: " + c);
             }
             Assert(ModernMenuRenderer.Create(light) != null, "modern menu renderer must be creatable");
-            Assert(ModernMenuRenderer.MenuFont != null, "shared menu font must exist");
+            Assert(ModernMenuRenderer.Create(dark) != null, "modern menu renderer must be creatable for dark too");
         }
 
     }

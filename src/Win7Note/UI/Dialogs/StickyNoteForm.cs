@@ -339,15 +339,17 @@ namespace Win7Note
             menu.Renderer = ModernMenuRenderer.Create(palette);
             menu.BackColor = palette.Panel;
             menu.ForeColor = palette.Text;
-            menu.Font = ModernMenuRenderer.MenuFont;
+            // Fresh font per menu, disposed with it below: a shared static font
+            // could be disposed by this strip and then break every other menu.
+            Font menuFont = new Font("Segoe UI", 9.5f);
+            menu.Font = menuFont;
             foreach (ToolStripItem menuItem in menu.Items)
             {
                 menuItem.BackColor = palette.Panel;
                 menuItem.ForeColor = palette.Text;
-                menuItem.Font = ModernMenuRenderer.MenuFont;
                 menuItem.Padding = new Padding(10, 4, 10, 4);
             }
-            menu.Closed += delegate { menu.Dispose(); };
+            menu.Closed += delegate { menu.Dispose(); menuFont.Dispose(); };
             return menu;
         }
 

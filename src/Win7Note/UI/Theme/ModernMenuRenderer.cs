@@ -13,8 +13,11 @@ namespace Win7Note
     {
         readonly NotePalette palette;
 
-        // Shared so StyleMenuItems does not allocate a Font on every theme change.
-        public static readonly Font MenuFont = new Font("Segoe UI", 9.5f);
+        // Fonts are deliberately not shared from here: strip/control disposal may
+        // dispose an assigned Font, so one static instance handed to every menu
+        // would be disposed under the others. Callers create one Font per strip
+        // lifetime and dispose it themselves (NoteWindow.ThemedMenuFont for the
+        // long-lived strips, a fresh Font per sticky context menu).
 
         ModernMenuRenderer(NotePalette value) : base(new NoteColorTable(value))
         {

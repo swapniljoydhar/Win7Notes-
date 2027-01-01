@@ -519,6 +519,7 @@ namespace Win7Note
             menu.BackColor = palette.Panel;
             menu.ForeColor = palette.Text;
             menu.Renderer = ModernMenuRenderer.Create(palette);
+            menu.Font = ThemedMenuFont();
             status.BackColor = palette.Panel;
             status.ForeColor = palette.Text;
             status.SizingGrip = false;
@@ -527,6 +528,7 @@ namespace Win7Note
             treeMenu.BackColor = palette.Panel;
             treeMenu.ForeColor = palette.Text;
             treeMenu.Renderer = ModernMenuRenderer.Create(palette);
+            treeMenu.Font = ThemedMenuFont();
             StyleMenuItems(menu.Items);
             StyleMenuItems(treeMenu.Items);
             palette.StyleControls(findPanel);
@@ -576,6 +578,7 @@ namespace Win7Note
             if (toolbar != null)
             {
                 toolbar.Renderer = ModernMenuRenderer.Create(palette);
+                toolbar.Font = ThemedMenuFont();
                 toolbar.Visible = settings.ShowToolbar && !settings.ZenMode;
                 StyleMenuItems(toolbar.Items);
             }
@@ -584,6 +587,7 @@ namespace Win7Note
             if (trayMenu != null)
             {
                 trayMenu.Renderer = ModernMenuRenderer.Create(palette);
+                trayMenu.Font = ThemedMenuFont();
                 StyleMenuItems(trayMenu.Items);
             }
             if (floatingBar != null) floatingBar.ApplyPalette(palette);
@@ -602,6 +606,22 @@ namespace Win7Note
                 }
         }
 
+        // One menu font per window lifetime: assigned to this window's strips
+        // only and disposed in Dispose. Never shared across windows or menus
+        // that are created/disposed on demand (see ModernMenuRenderer).
+        Font ThemedMenuFont()
+        {
+            if (themedMenuFont == null) themedMenuFont = new Font("Segoe UI", 9.5f);
+            return themedMenuFont;
+        }
+
+        static void StopAndDisposeTimer(Timer timer)
+        {
+            if (timer == null) return;
+            timer.Stop();
+            timer.Dispose();
+        }
+
         void StyleMenuItems(ToolStripItemCollection items)
         {
             StyleMenuItems(items, 0);
@@ -613,7 +633,6 @@ namespace Win7Note
             {
                 item.BackColor = palette.Panel;
                 item.ForeColor = palette.Text;
-                item.Font = ModernMenuRenderer.MenuFont;
                 // Roomier hit targets: a touch more air on the menu strip, more in dropdowns.
                 item.Padding = depth == 0 ? new Padding(7, 3, 7, 3) : new Padding(10, 4, 10, 4);
                 ToolStripDropDownItem dropDown = item as ToolStripDropDownItem;
