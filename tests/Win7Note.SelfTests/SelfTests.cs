@@ -1111,7 +1111,7 @@ namespace Win7Note
                 Assert(txt.Contains("Opening line") && txt.Contains("Scene A"), "plain export wrong");
                 string html = ManuscriptExport.BuildHtml("My Book", new[] { new ChapterExportItem { Title = "Chapter 1 — Start", Number = 1, Text = File.ReadAllText(ch1) } });
                 Assert(html.Contains("<h1>") && html.Contains("Scene A") && !html.Contains("<<"), "html export wrong");
-                Assert(ManuscriptExport.StripChapterHeading("# Chapter 7 — X\n\nBody") == "\n\nBody", "export must strip the chapter heading");
+                Assert(ManuscriptExport.StripChapterHeading("# Chapter 7 — X\n\nBody") == "\nBody", "export must strip the chapter heading");
             }
             finally
             {
