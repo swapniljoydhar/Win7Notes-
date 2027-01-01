@@ -450,11 +450,21 @@ namespace Win7Note
             indexButton.Margin = new Padding(0, 0, 0, 4);
             indexButton.Click += delegate { UpdateChapterIndex(); };
             toolsBody.Controls.Add(indexButton);
-            var postingButton = MakeZoneButton("Copy clean text for posting", false);
+            var postingButton = MakeZoneButton("Copy for Webnovel (body only)", false);
             postingButton.Width = 240;
-            postingButton.Margin = new Padding(0, 0, 0, 8);
+            postingButton.Margin = new Padding(0, 0, 0, 4);
             postingButton.Click += delegate { CopyChapterForPosting(); };
             toolsBody.Controls.Add(postingButton);
+            var titleButton = MakeZoneButton("Copy chapter title", false);
+            titleButton.Width = 240;
+            titleButton.Margin = new Padding(0, 0, 0, 4);
+            titleButton.Click += delegate { CopyChapterTitle(); };
+            toolsBody.Controls.Add(titleButton);
+            var authorButton = MakeZoneButton("Open Webnovel author zone", false);
+            authorButton.Width = 240;
+            authorButton.Margin = new Padding(0, 0, 0, 8);
+            authorButton.Click += delegate { OpenWebnovelAuthorZone(); };
+            toolsBody.Controls.Add(authorButton);
             toolsBody.Controls.Add(new Label
             {
                 Text = "New from template",

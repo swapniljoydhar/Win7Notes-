@@ -101,7 +101,9 @@ namespace Win7Note
             novel.DropDownItems.Add(Item("&Calendar & routine...", Keys.Control | Keys.Shift | Keys.C, delegate { OpenCalendar(); }));
             novel.DropDownItems.Add(Item("&Next chapter", Keys.None, delegate { CreateNextChapter(); }));
             novel.DropDownItems.Add(Item("&Update chapter index", Keys.None, delegate { UpdateChapterIndex(); }));
-            novel.DropDownItems.Add(Item("Copy clean text for posting", Keys.None, delegate { CopyChapterForPosting(); }));
+            novel.DropDownItems.Add(Item("Copy for &Webnovel — body only", Keys.Control | Keys.Alt | Keys.C, delegate { CopyChapterForPosting(); }));
+            novel.DropDownItems.Add(Item("Copy chapter &title", Keys.None, delegate { CopyChapterTitle(); }));
+            novel.DropDownItems.Add(Item("&Open Webnovel author zone (Inkstone)", Keys.None, delegate { OpenWebnovelAuthorZone(); }));
             novel.DropDownItems.Add(Item("Set &word target...", Keys.None, delegate { PromptWordTarget(); }));
             novel.DropDownItems.Add(new ToolStripSeparator());
             novel.DropDownItems.Add(Item("Start / &pause sprint", Keys.None, delegate { ToggleSprint(); }));
@@ -422,7 +424,7 @@ namespace Win7Note
         static string VersionText()
         {
             var version = typeof(NoteWindow).Assembly.GetName().Version;
-            return version == null ? "2.6.0" : version.ToString();
+            return version == null ? "2.7.0" : version.ToString();
         }
 
     }

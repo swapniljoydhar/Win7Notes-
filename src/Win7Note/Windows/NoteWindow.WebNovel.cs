@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.IO;
 using System.Windows.Forms;
 
@@ -81,22 +82,69 @@ namespace Win7Note
             }
         }
 
+        // One clipboard, three flavors: HTML (Webnovel Inkstone keeps bold/
+        // italic/paragraphs), RTF (Word-like editors) and plain text fallback.
+        // The leading chapter heading is left out of the body because Webnovel
+        // takes the title in its own field — CopyChapterTitle covers that box.
         void CopyChapterForPosting()
         {
-            string text = current == null ? "" : PostingText.Convert(current.Text);
-            if (string.IsNullOrWhiteSpace(text))
+            string markdown = current == null ? "" : (current.Text ?? "");
+            string plain = PostingText.Convert(markdown, true);
+            if (string.IsNullOrWhiteSpace(plain))
             {
-                ShowStatusMessage("Nothing to copy — this note is empty.");
+                ShowStatusMessage("Nothing to copy — this note has no body text yet.");
                 return;
             }
             try
             {
-                Clipboard.SetText(text);
-                ShowStatusMessage("Clean text for \"" + current.Title + "\" copied — paste it straight into your publisher.");
+                var data = new DataObject();
+                data.SetData(DataFormats.UnicodeText, plain);
+                data.SetData(DataFormats.Text, plain);
+                try { data.SetData(DataFormats.Html, PostingText.ToClipboardHtmlBytes(markdown, true)); } catch { }
+                try { data.SetData(DataFormats.Rtf, PostingText.ToRtf(markdown, true)); } catch { }
+                Clipboard.SetDataObject(data, true);
+                ShowStatusMessage("Webnovel-ready copy made (body only, formatting kept) — paste into Inkstone. Title still in the note's first heading; use Copy chapter title for the title box.");
             }
             catch (Exception ex)
             {
-                MessageBox.Show(this, "Could not copy to the clipboard.\n\n" + ex.Message, "Copy for posting", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                try
+                {
+                    Clipboard.SetText(plain);
+                    ShowStatusMessage("Rich copy failed (" + ex.Message + ") — plain text copied instead; paste it into Inkstone.");
+                    return;
+                }
+                catch { }
+                MessageBox.Show(this, "Could not copy to the clipboard.\n\n" + ex.Message, "Copy for Webnovel", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        void CopyChapterTitle()
+        {
+            if (current == null) return;
+            try
+            {
+                string title = PostingText.ExtractTitle(current.Text ?? "");
+                if (string.IsNullOrWhiteSpace(title))
+                    title = Path.GetFileNameWithoutExtension(current.Title ?? "Untitled");
+                Clipboard.SetText(title.Trim());
+                ShowStatusMessage("Chapter title copied: " + title.Trim() + " — paste it into Webnovel's title field.");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not copy the chapter title.\n\n" + ex.Message, "Copy chapter title", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        void OpenWebnovelAuthorZone()
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo("https://inkstone.webnovel.com/") { UseShellExecute = true });
+                ShowStatusMessage("Opening Webnovel author zone (Inkstone) in your browser.");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show(this, "Could not open the browser.\n\n" + ex.Message, "Webnovel author zone", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
     }

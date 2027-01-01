@@ -850,6 +850,34 @@ namespace Win7Note
                 Assert(clean.IndexOf("alt text", StringComparison.Ordinal) >= 0 && clean.IndexOf("snake_case stays", StringComparison.Ordinal) >= 0, "Posting text must keep image alt text and snake_case");
                 Assert(clean.IndexOf("raw **code**", StringComparison.Ordinal) >= 0, "Posting text must preserve fenced code verbatim");
                 Assert(clean.IndexOf("[[", StringComparison.Ordinal) < 0 && clean.IndexOf("**Dawn**", StringComparison.Ordinal) < 0 && clean.IndexOf("\n---\n", StringComparison.Ordinal) < 0, "Posting text must contain no markdown leftovers, got:\n" + clean);
+
+                Assert(PostingText.ExtractTitle(sample) == "Chapter 1: Dawn", "Chapter title must come from the leading heading");
+                string bodyOnly = PostingText.Convert(sample, true);
+                Assert(bodyOnly.IndexOf("Dawn", StringComparison.Ordinal) < 0 && bodyOnly.IndexOf("quoted line", StringComparison.Ordinal) >= 0, "Body-only copy must drop the title heading, got:\n" + bodyOnly);
+                string fragment = PostingText.ToHtmlFragment(sample, true);
+                Assert(fragment.IndexOf("<p>quoted <em>line</em></p>", StringComparison.Ordinal) >= 0, "HTML flavor must keep italic line breaks, got:\n" + fragment);
+                Assert(fragment.IndexOf("Dawn", StringComparison.Ordinal) < 0, "HTML body copy must drop the title heading");
+
+                string htmlSample = "# Chapter 9: Storm\n\nBody **bold** and *soft* words.\n\n***\n\nNext para stays.\n";
+                string frag2 = PostingText.ToHtmlFragment(htmlSample, true);
+                Assert(frag2.IndexOf("<strong>bold</strong>", StringComparison.Ordinal) >= 0 && frag2.IndexOf("<em>soft</em>", StringComparison.Ordinal) >= 0, "HTML flavor must preserve bold/italic, got:\n" + frag2);
+                Assert(frag2.IndexOf("text-align:center", StringComparison.Ordinal) >= 0 && frag2.IndexOf("* * *", StringComparison.Ordinal) >= 0, "HTML flavor must render *** as a centered scene break");
+                Assert(frag2.IndexOf("Storm", StringComparison.Ordinal) < 0, "HTML body copy must not contain the stripped title");
+
+                byte[] clipboardHtml = PostingText.ToClipboardHtmlBytes(htmlSample, true);
+                string decoded = Encoding.UTF8.GetString(clipboardHtml);
+                Assert(decoded.StartsWith("Version:0.9\r\n"), "CF_HTML must start with the version header");
+                Match startFrag = Regex.Match(decoded, @"StartFragment:(\d+)");
+                Match endFrag = Regex.Match(decoded, @"EndFragment:(\d+)");
+                Assert(startFrag.Success && endFrag.Success, "CF_HTML must carry fragment offsets");
+                int fragStart = int.Parse(startFrag.Groups[1].Value);
+                int fragEnd = int.Parse(endFrag.Groups[1].Value);
+                Assert(fragEnd > fragStart && decoded.Substring(fragStart, fragEnd - fragStart).IndexOf("<strong>bold</strong>", StringComparison.Ordinal) >= 0, "CF_HTML fragment slice must contain the formatted body");
+
+                string rtf = PostingText.ToRtf(htmlSample, true);
+                Assert(rtf.StartsWith("{\\rtf1"), "RTF flavor must be a full RTF document");
+                Assert(rtf.IndexOf("\\b bold\\b0", StringComparison.Ordinal) >= 0 && rtf.IndexOf("\\i soft\\i0", StringComparison.Ordinal) >= 0, "RTF flavor must preserve bold/italic, got:\n" + rtf);
+                Assert(rtf.IndexOf("Storm", StringComparison.Ordinal) < 0, "RTF body copy must drop the title heading");
             }
             finally
             {
