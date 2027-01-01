@@ -93,7 +93,7 @@ namespace Win7Note
                             }
                             catch { }
                         }, null, Timeout.Infinite, false);
-                    var pipeThread = new Thread(delegate { ServeOpenFilesPipe(window); });
+                    var pipeThread = new Thread(new ThreadStart(delegate { ServeOpenFilesPipe(window); }));
                     pipeThread.IsBackground = true;
                     pipeThread.Name = "Win7Note-OpenFilesPipe";
                     pipeThread.Start();
