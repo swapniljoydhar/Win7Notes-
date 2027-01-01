@@ -62,7 +62,8 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("ICS import hardening: VTIMEZONE, splits, BYSETPOS, quirks", TestIcsImportHardening),
                 new KeyValuePair<string, Action>("Desktop sticky notes store round trip", TestStickyNotes),
                 new KeyValuePair<string, Action>("Modern neutral theme palettes", TestModernTheme),
-                new KeyValuePair<string, Action>("Image attachments: save, reference, resolve", TestImageAttachments)
+                new KeyValuePair<string, Action>("Image attachments: save, reference, resolve", TestImageAttachments),
+                new KeyValuePair<string, Action>("Markdown link-at-caret parsing", TestMarkdownLinks)
             };
             bool passed = true;
             foreach (KeyValuePair<string, Action> test in tests)
@@ -1479,6 +1480,23 @@ namespace Win7Note
             {
                 try { Directory.Delete(root, true); } catch { }
             }
+        }
+
+
+        static void TestMarkdownLinks()
+        {
+            string text = "See ![shot](attachments/a.png) and [site](https://example.com) end";
+            string target;
+            bool isImage;
+            Assert(MarkdownLinks.TryParseAt(text, text.IndexOf("shot"), out target, out isImage), "image token must parse");
+            Assert(isImage && target == "attachments/a.png", "image target wrong: " + target);
+            Assert(MarkdownLinks.TryParseAt(text, text.IndexOf("example"), out target, out isImage), "link token must parse");
+            Assert(!isImage && target == "https://example.com", "link target wrong: " + target);
+            Assert(!MarkdownLinks.TryParseAt(text, 0, out target, out isImage), "plain text must not parse as a link");
+            Assert(!MarkdownLinks.TryParseAt(text, text.Length - 1, out target, out isImage), "trailing text must not parse as a link");
+            string titled = "![a](attachments/b.png \"Title\")";
+            Assert(MarkdownLinks.TryParseAt(titled, 3, out target, out isImage) && target == "attachments/b.png", "titled image target wrong: " + target);
+            Assert(MarkdownLinks.IsNoteFile("chapter.md") && !MarkdownLinks.IsNoteFile("pic.png"), "note-file check wrong");
         }
 
     }

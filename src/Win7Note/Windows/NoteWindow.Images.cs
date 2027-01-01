@@ -114,6 +114,49 @@ namespace Win7Note
             return true;
         }
 
+        void EditorMouseClick(object sender, MouseEventArgs e)
+        {
+            if (documentViewOn) return;
+            if ((ModifierKeys & Keys.Control) == 0) return;
+            OpenMarkdownTargetAt(editor.GetCharIndexFromPosition(e.Location));
+        }
+
+        void EditorMouseMove(object sender, MouseEventArgs e)
+        {
+            if (documentViewOn) return;
+            if ((ModifierKeys & Keys.Control) == 0)
+            {
+                if (editor.Cursor == Cursors.Hand) editor.Cursor = Cursors.Default;
+                return;
+            }
+            string target;
+            bool isImage;
+            editor.Cursor = MarkdownLinks.TryParseAt(editor.Text, editor.GetCharIndexFromPosition(e.Location), out target, out isImage)
+                ? Cursors.Hand
+                : Cursors.Default;
+        }
+
+        void OpenMarkdownTargetAt(int index)
+        {
+            string target;
+            bool isImage;
+            if (!MarkdownLinks.TryParseAt(editor.Text ?? "", index, out target, out isImage)) return;
+            try
+            {
+                Uri uri;
+                if (Uri.TryCreate(target, UriKind.Absolute, out uri) && uri.IsAbsoluteUri && uri.Scheme != "file")
+                {
+                    Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
+                    return;
+                }
+                string local = ImageAttachments.ResolveImagePath(target, CurrentNoteDirectory());
+                if (local == null) return;
+                if (!isImage && File.Exists(local) && MarkdownLinks.IsNoteFile(local)) OpenFile(local);
+                else Process.Start(new ProcessStartInfo(local) { UseShellExecute = true });
+            }
+            catch { }
+        }
+
         // Document view: appends the actual picture (scaled to the reading
         // width) and remembers where it landed so double-click can open it.
         // net472's RichTextBox has no SelectionImage API, so the picture goes in

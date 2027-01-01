@@ -32,7 +32,7 @@ A lightweight, native Windows desktop app for novelists: a Win 7-style frameless
 - Everything connected: the Novel planner can snapshot or schedule a writing session for any chapter, stickies link into notes and the calendar, and sticky-notes.json rides along in backups
 - Modern look: neutral Windows 11-style light & dark themes (flat surfaces, one blue accent, rounded menu/tree hover states, VS Code-style tabs, accent-filled primary buttons, soft editor selection tint) plus a matching flat blue app icon
 - Leak-proofing pass: floating bar tooltip/timer, About-dialog icon bitmap, main-window timers/tray/menus/stickies, a shared-font disposal hazard in menus, the app-icon HICON handle and the spellcheck COM factory all release their native resources deterministically
-- Images mid-writing: paste (Ctrl+V), drag-drop or Edit → Insert image… (Ctrl+Shift+I) files the picture into an `attachments` folder beside your notes and drops a Markdown reference at the cursor; the F9 reading view renders it inline (double-click opens the file), HTML export emits a real <img>, and webnovel/Patreon pastes carry the alt text
+- Images mid-writing: paste (Ctrl+V), drag-drop or Edit → Insert image… (Ctrl+Shift+I) files the picture into an `attachments` folder beside your notes and drops a Markdown reference at the cursor; the F9 reading view renders it inline (double-click opens the file), HTML export emits a real <img>, and webnovel/Patreon pastes carry the alt text; Ctrl+click a link/image reference in the editor to open it
 - Novel planner (Novel menu): Scrivener-style binder (volumes → chapters → scenes with word counts, posting status and synopses) plus a corkboard of chapter cards — double-click to jump to a chapter or scene
 - Chapter snapshots: point-in-time copies under `.snapshots\`, restored with an auto-snapshot safety copy; Export manuscript compiles the whole book to Markdown, HTML or plain text
 - Patreon early access done properly: chapter template tick + Ctrl+Alt+P rich copy, patron-lead tracking ("patrons +N") in the Writer's Zone, and a "Patreon early chapter" calendar preset
@@ -113,12 +113,12 @@ Win7Note.sln                  solution (app + self-tests)
 Directory.Build.props         version + assembly identity (single source of truth)
 build.ps1 / build.cmd         canonical build: compile, test, stage dist\
 src\Win7Note\                 the app (SDK-style net472 WinForms)
-  Core\                       word count, tags, path safety, wiki links, TOC, safe Markdown, backup
+  Core\                       word count, tags, path safety, wiki links, TOC, safe Markdown, ICS import, image attachments, backup
   Models\                     settings, session, documents, revision checklist model
-  Services\                   atomic session store, spellcheck COM adapter, startup registrar
+  Services\                   JSON stores (session/routines/stickies/...), spellcheck COM adapter, startup registrar
   Templates\                  novel beat-sheet / character / story-bible templates
   UI\                         palette, tab strip, floating bar, dialogs, controls
-  Windows\                    NoteWindow partials: shell, menus, tray, files, editing, novel tools
+  Windows\                    NoteWindow partials: shell, menus, tray, files, editing, images, novel tools
   Assets\                     icon + application manifest (embedded by the SDK build)
 tests\Win7Note.SelfTests\     self-test exe (session recovery, path safety, XSS, TOC, stress fixture)
 packaging\Install-Win7Note.ps1  per-user / all-users installer + uninstaller
@@ -128,7 +128,7 @@ tools\CreateIcon.ps1          regenerates Assets\Win7Note.ico
 
 ## Tests
 
-The self-test project exercises session recovery, atomic writes, path safety, wiki-link resolution, tag parsing, the safe-Markdown XSS battery, templates, backups, and a stress fixture (20 tabs / 120k+ words / 140 TOC jumps) with timing bounds asserted in code — the test log prints measured numbers for your machine. Run it directly:
+The self-test project exercises session recovery, atomic writes, path safety, wiki-link resolution, tag parsing, the safe-Markdown XSS battery, templates, themes, image attachments, backups, and a stress fixture (20 tabs / 120k+ words / 140 TOC jumps) with timing bounds asserted in code — the test log prints measured numbers for your machine. Run it directly:
 
 ```powershell
 .\tests\Win7Note.SelfTests\bin\Release\net472\Win7Note.SelfTests.exe selftest.log

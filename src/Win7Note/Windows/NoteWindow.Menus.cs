@@ -439,7 +439,7 @@ namespace Win7Note
         static string VersionText()
         {
             var version = typeof(NoteWindow).Assembly.GetName().Version;
-            return version == null ? "2.16.0" : version.ToString();
+            return version == null ? "2.17.0" : version.ToString();
         }
     }
 }

@@ -24,7 +24,6 @@ namespace Win7Note
         public bool ShowBar { get; set; }
         public int BarX { get; set; }
         public int BarY { get; set; }
-        public bool StartupDecided { get; set; }
         public bool AlwaysOnTop { get; set; }
         public bool IsMaximized { get; set; }
         public int SplitterDistanceMain { get; set; }
@@ -68,7 +67,6 @@ namespace Win7Note
             ShowBar = true;
             BarX = -1;
             BarY = -1;
-            StartupDecided = false;
             AlwaysOnTop = false;
             IsMaximized = false;
             SplitterDistanceMain = 250;

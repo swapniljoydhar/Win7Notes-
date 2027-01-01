@@ -45,7 +45,6 @@ namespace Win7Note
                 if (enabled) StartupRegistrar.Enable(Application.ExecutablePath, dataDirectory);
                 else if (!StartupRegistrar.Disable()) throw new IOException("Windows refused to remove the startup entry.");
                 if (startWithWindowsItem != null) startWithWindowsItem.Checked = enabled;
-                settings.StartupDecided = true;
                 sessionDirty = true;
             }
             catch (Exception ex)

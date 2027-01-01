@@ -160,7 +160,13 @@ namespace Win7Note
                         }
                     }
                 }
-                catch { return; }
+                catch
+                {
+                    // A broken connection must not kill the pipe server for good:
+                    // keep serving later launches until the window itself is gone.
+                    if (window.IsDisposed) return;
+                    Thread.Sleep(100);
+                }
             }
         }
     }

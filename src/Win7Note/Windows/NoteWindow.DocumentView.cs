@@ -402,6 +402,11 @@ namespace Win7Note
                             flushPlain();
                             string alt = s.Substring(i + 2, closeLabel - i - 2);
                             string target = s.Substring(closeLabel + 2, closeUrl - closeLabel - 2).Trim();
+                            if (!target.StartsWith("<"))
+                            {
+                                int titleSpace = target.IndexOf(' ');
+                                if (titleSpace > 0) target = target.Substring(0, titleSpace);
+                            }
                             if (!DocAppendImage(target, src[i]))
                             {
                                 string shown = "[image: " + alt + "]";
