@@ -150,15 +150,15 @@ namespace Win7Note
                         {
                             g.Clear(palette.Editor);
                             g.DrawImage(display, new Rectangle(0, 0, display.Width, display.Height));
+                            int at = docView.TextLength;
+                            docView.SelectionStart = at;
+                            docView.SelectionLength = 0;
+                            docView.SelectedRtf = RtfImageFragment(flat);
+                            docImagePaths[at] = fullPath;
+                            int added = docView.TextLength - at;
+                            for (int k = 0; k < added; k++) docMap.Add(srcIndex);
+                            return true;
                         }
-                        int at = docView.TextLength;
-                        docView.SelectionStart = at;
-                        docView.Selection.Length = 0;
-                        docView.SelectedRtf = RtfImageFragment(flat);
-                        docImagePaths[at] = fullPath;
-                        int added = docView.TextLength - at;
-                        for (int k = 0; k < added; k++) docMap.Add(srcIndex);
-                        return true;
                     }
                     finally { if (owned) display.Dispose(); }
                 }
