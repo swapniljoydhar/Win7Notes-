@@ -67,6 +67,26 @@ namespace Win7Note
             return content.Substring(0, newline + 1) + "\n" + line + content.Substring(newline + 1);
         }
 
+        // Numbered webnovel chapter page created by the Writer's Zone "Next chapter" button.
+        public static string ChapterPage(int number, int targetWords)
+        {
+            string targetLine = targetWords > 0 ? "Target: ~" + targetWords.ToString("N0") + " words\n\n" : "";
+            return "# Chapter " + number + "\n\n"
+                + "Project: [[Story Bible]]\n\n"
+                + targetLine
+                + "## Hook — end the chapter on this\n\n\n"
+                + "## Scene beats\n- Goal:\n- Obstacle:\n- Twist:\n\n"
+                + "## Draft\n\n\n"
+                + "## Author's note (optional)\n\n\n"
+                + "## Before posting\n"
+                + "- [ ] Proofread (F7 spellcheck, then read aloud)\n"
+                + "- [ ] Ends on a hook or question\n"
+                + "- [ ] Chapter title set\n"
+                + "- [ ] Copied clean text (Novel > Copy clean text for posting)\n"
+                + "- [ ] Posted / scheduled at release time\n"
+                + "- [ ] Advance chapters still ahead:\n";
+        }
+
         static string Beat(string heading, string percent, string prompts)
         {
             return "### " + heading + " (" + percent + ")\n- " + prompts + "\n\n";

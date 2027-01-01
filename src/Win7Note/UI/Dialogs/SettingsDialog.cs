@@ -32,6 +32,7 @@ namespace Win7Note
         string notesFolder;
         NumericUpDown wordTargetBox;
         NumericUpDown dailyGoalBox;
+        NumericUpDown chapterGoalBox;
         ComboBox sprintBox;
 
         public string ThemeValue { get; private set; }
@@ -49,6 +50,7 @@ namespace Win7Note
         public int WordTargetValue { get; private set; }
         public int SprintMinutesValue { get; private set; }
         public int DailyWordGoalValue { get; private set; }
+        public int ChapterWordTargetValue { get; private set; }
 
         public SettingsDialog(AppSettings current, NotePalette palette, bool startWithWindows)
         {
@@ -233,6 +235,21 @@ namespace Win7Note
             dailyRow.Controls.Add(new Label { Text = "Daily word goal (0 = any writing counts):", ForeColor = this.palette.Text, AutoSize = true, Margin = new Padding(0, 5, 8, 0) });
             dailyRow.Controls.Add(dailyGoalBox);
             notesBody.Controls.Add(dailyRow);
+            chapterGoalBox = new NumericUpDown
+            {
+                Minimum = 0,
+                Maximum = 100000,
+                Increment = 100,
+                ThousandsSeparator = true,
+                Width = 150,
+                BackColor = this.palette.Editor,
+                ForeColor = this.palette.Text,
+                Value = Math.Max(0, Math.Min(100000, current.ChapterWordTarget))
+            };
+            var chapterRow = MakeRow();
+            chapterRow.Controls.Add(new Label { Text = "Chapter target for new chapters (0 = none):", ForeColor = this.palette.Text, AutoSize = true, Margin = new Padding(0, 5, 8, 0) });
+            chapterRow.Controls.Add(chapterGoalBox);
+            notesBody.Controls.Add(chapterRow);
             stack.Controls.Add(notesCard);
             FixCardHeights(stack);
         }
@@ -272,6 +289,7 @@ namespace Win7Note
             WordTargetValue = (int)wordTargetBox.Value;
             SprintMinutesValue = SprintOptions[Math.Max(0, sprintBox.SelectedIndex)];
             DailyWordGoalValue = (int)dailyGoalBox.Value;
+            ChapterWordTargetValue = (int)chapterGoalBox.Value;
         }
 
         void ChooseEditorFont()

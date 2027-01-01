@@ -4,10 +4,10 @@
        Win32 version resource from these values; the About box reads them back,
        so version numbers can never drift between files again. -->
   <PropertyGroup>
-    <Version>2.5.0</Version>
-    <AssemblyVersion>2.5.0.0</AssemblyVersion>
-    <FileVersion>2.5.0.0</FileVersion>
-    <InformationalVersion>2.5.0</InformationalVersion>
+    <Version>2.6.0</Version>
+    <AssemblyVersion>2.6.0.0</AssemblyVersion>
+    <FileVersion>2.6.0.0</FileVersion>
+    <InformationalVersion>2.6.0</InformationalVersion>
     <Company>Win7Note</Company>
     <Product>Win7Note</Product>
     <Description>Win7Note - Lightweight sticky-note widget and Markdown notepad for Windows</Description>

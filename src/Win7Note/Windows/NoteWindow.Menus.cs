@@ -99,6 +99,9 @@ namespace Win7Note
             novel.DropDownItems.Add(new ToolStripSeparator());
             novel.DropDownItems.Add(Item("&Revision checklist (5 passes)...", Keys.None, delegate { OpenRevisionChecklist(); }));
             novel.DropDownItems.Add(Item("&Calendar & routine...", Keys.Control | Keys.Shift | Keys.C, delegate { OpenCalendar(); }));
+            novel.DropDownItems.Add(Item("&Next chapter", Keys.None, delegate { CreateNextChapter(); }));
+            novel.DropDownItems.Add(Item("&Update chapter index", Keys.None, delegate { UpdateChapterIndex(); }));
+            novel.DropDownItems.Add(Item("Copy clean text for posting", Keys.None, delegate { CopyChapterForPosting(); }));
             novel.DropDownItems.Add(Item("Set &word target...", Keys.None, delegate { PromptWordTarget(); }));
             novel.DropDownItems.Add(new ToolStripSeparator());
             novel.DropDownItems.Add(Item("Start / &pause sprint", Keys.None, delegate { ToggleSprint(); }));
@@ -392,6 +395,7 @@ namespace Win7Note
                 settings.WordTarget = dialog.WordTargetValue;
                 settings.SprintMinutes = SprintClock.ClampMinutes(dialog.SprintMinutesValue);
                 settings.DailyWordGoal = Math.Max(0, Math.Min(100000, dialog.DailyWordGoalValue));
+                settings.ChapterWordTarget = Math.Max(0, Math.Min(100000, dialog.ChapterWordTargetValue));
                 RefreshWriterZoneActivity();
                 if (!string.IsNullOrWhiteSpace(dialog.NotesFolderValue)) settings.NotesFolder = dialog.NotesFolderValue;
                 if (dialog.SelectedFont != null)
@@ -418,7 +422,7 @@ namespace Win7Note
         static string VersionText()
         {
             var version = typeof(NoteWindow).Assembly.GetName().Version;
-            return version == null ? "2.5.0" : version.ToString();
+            return version == null ? "2.6.0" : version.ToString();
         }
 
     }

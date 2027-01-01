@@ -54,6 +54,7 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("Per-manuscript revision checklists", TestRevisionPerFile),
                 new KeyValuePair<string, Action>("Template interlinking to Story Bible", TestTemplateInterlink),
                 new KeyValuePair<string, Action>("Writing activity streaks, totals and store", TestWritingActivity),
+                new KeyValuePair<string, Action>("Webnovel kit: stats, chapter page, posting text", TestWebNovelKit),
                 new KeyValuePair<string, Action>("120k words / 20 tabs stress and instant TOC jump", TestStress120k)
             };
             bool passed = true;
@@ -635,6 +636,7 @@ namespace Win7Note
             Assert(settings.ShowToolbar && !settings.TypewriterMode, "Toolbar must default on, typewriter off");
             Assert(!settings.ShowWriterZone, "Writer's Zone panel must default hidden");
             Assert(settings.DailyWordGoal == 500, "Daily word goal must default to 500");
+            Assert(settings.ChapterWordTarget == 2000, "Chapter word target must default to 2000");
             Assert(PathSafety.IsSkippedDirectory("node_modules") && PathSafety.IsSkippedDirectory(".git") && !PathSafety.IsSkippedDirectory("Characters"), "Skipped-directory helper misclassified a folder");
         }
 
@@ -798,6 +800,56 @@ namespace Win7Note
                 Assert(loaded.Count == days.Count && loaded["2027-01-07"] == 1000, "Activity store must round trip");
                 Assert(File.Exists(WritingActivityStore.PathFor(root)), "Activity store must write its file");
                 Assert(WritingActivityStore.Load(Path.Combine(root, "missing")).Count == 0, "Missing activity file must load as empty");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        static void TestWebNovelKit()
+        {
+            string root = TempDirectory("webnovel");
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(root, "Chapters"));
+                Directory.CreateDirectory(Path.Combine(root, "Characters"));
+                File.WriteAllText(Path.Combine(root, "Story Bible.md"), "# Story Bible\n");
+                File.WriteAllText(Path.Combine(root, "Characters", "Mira.md"), "# Mira\n");
+                string hundred = "";
+                for (int i = 0; i < 100; i++) hundred += "word ";
+                string fifty = "";
+                for (int i = 0; i < 50; i++) fifty += "word ";
+                File.WriteAllText(Path.Combine(root, "Chapters", "Chapter 1.md"), hundred);
+                File.WriteAllText(Path.Combine(root, "Chapters", "Chapter 2.md"), fifty);
+                File.WriteAllText(Path.Combine(root, "Chapters", "Release notes.md"), fifty);
+
+                ManuscriptStats stats = ManuscriptStats.Compute(root);
+                Assert(stats.Chapters.Count == 2, "Stats must find exactly the chapter files, got " + stats.Chapters.Count);
+                Assert(stats.ChapterWords == 150 && stats.AverageChapterWords == 75, "Chapter words/average miscomputed: " + stats.ChapterWords + "/" + stats.AverageChapterWords);
+                Assert(stats.LatestChapterNumber == 2 && stats.LatestChapterTitle == "Chapter 2" && stats.NextChapterNumber == 3, "Latest/next chapter miscomputed");
+                Assert(stats.HasStoryBible && stats.CharacterCount == 1, "Story Bible/character detection failed");
+                Assert(ManuscriptStats.ChapterNumber("Chapter 12") == 12 && ManuscriptStats.ChapterNumber("chapter 007") == 7 && ManuscriptStats.ChapterNumber("Chapter") == 0, "Chapter number parsing failed");
+                Assert(ManuscriptStats.IsChapterTitle("Chapter 3") && !ManuscriptStats.IsChapterTitle("Release notes"), "Chapter title detection failed");
+
+                string index = ManuscriptStats.BuildIndexMarkdown(stats);
+                Assert(index.IndexOf("- [[Chapter 1]] — 100 words", StringComparison.Ordinal) >= 0 && index.IndexOf("- [[Chapter 2]] — 50 words", StringComparison.Ordinal) >= 0, "Chapter index must list chapters in order with word counts, got:\n" + index);
+                Assert(index.IndexOf("150 words", StringComparison.Ordinal) >= 0 && index.IndexOf("average 75", StringComparison.Ordinal) >= 0, "Chapter index must carry totals and average");
+
+                string page = NoteTemplates.ChapterPage(3, 2000);
+                Assert(page.StartsWith("# Chapter 3"), "Chapter page must start with its number heading");
+                Assert(page.IndexOf("2,000 words", StringComparison.Ordinal) >= 0, "Chapter page must carry the word target");
+                Assert(page.IndexOf("[[Story Bible]]", StringComparison.Ordinal) >= 0 && page.IndexOf("Before posting", StringComparison.Ordinal) >= 0, "Chapter page must link the Story Bible and include the posting checklist");
+
+                string sample = "# Chapter 1: **Dawn**\n\n> quoted *line*\nA [[Mira|she]] said [link](https://example.com/a) `code` &amp; more.\n\n- [ ] check **this**\n\n---\n\n![alt text](cover.png)\nsnake_case stays\n\n```\nraw **code**\n```\n";
+                string clean = PostingText.Convert(sample);
+                Assert(clean.IndexOf("Chapter 1: Dawn", StringComparison.Ordinal) >= 0, "Posting text must flatten headings and bold, got:\n" + clean);
+                Assert(clean.IndexOf("quoted line", StringComparison.Ordinal) >= 0, "Posting text must flatten blockquote/italic");
+                Assert(clean.IndexOf("she said link (https://example.com/a) code & more.", StringComparison.Ordinal) >= 0, "Posting text must flatten wiki/markdown links, code and entities, got:\n" + clean);
+                Assert(clean.IndexOf("- [ ] check this", StringComparison.Ordinal) >= 0, "Posting text must keep task lists readable");
+                Assert(clean.IndexOf("alt text", StringComparison.Ordinal) >= 0 && clean.IndexOf("snake_case stays", StringComparison.Ordinal) >= 0, "Posting text must keep image alt text and snake_case");
+                Assert(clean.IndexOf("raw **code**", StringComparison.Ordinal) >= 0, "Posting text must preserve fenced code verbatim");
+                Assert(clean.IndexOf("[[", StringComparison.Ordinal) < 0 && clean.IndexOf("**Dawn**", StringComparison.Ordinal) < 0 && clean.IndexOf("\n---\n", StringComparison.Ordinal) < 0, "Posting text must contain no markdown leftovers, got:\n" + clean);
             }
             finally
             {

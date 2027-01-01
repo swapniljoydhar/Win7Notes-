@@ -46,6 +46,10 @@ namespace Win7Note
         DateTime zoneProjectCacheAt = DateTime.MinValue;
         bool zoneStoryExists;
         string zoneStoryPath;
+        Button zoneNextChapterButton;
+        ManuscriptStats zoneStats;
+        string zoneStatsRoot;
+        DateTime zoneStatsAt = DateTime.MinValue;
         DateTime? zoneNextOccurrence;
         Font zoneAgendaTimeFont;
 
@@ -419,7 +423,7 @@ namespace Win7Note
                 ForeColor = palette.Muted,
                 AutoSize = false,
                 Width = 240,
-                Height = 28,
+                Height = 36,
                 Margin = new Padding(0, 0, 0, 2)
             };
             toolsBody.Controls.Add(zoneProjectText);
@@ -436,6 +440,21 @@ namespace Win7Note
             zoneStoryButton.Margin = new Padding(0, 0, 0, 8);
             zoneStoryButton.Click += delegate { OpenOrCreateStoryBible(); };
             toolsBody.Controls.Add(zoneStoryButton);
+            zoneNextChapterButton = MakeZoneButton("Next chapter", false);
+            zoneNextChapterButton.Width = 240;
+            zoneNextChapterButton.Margin = new Padding(0, 0, 0, 4);
+            zoneNextChapterButton.Click += delegate { CreateNextChapter(); };
+            toolsBody.Controls.Add(zoneNextChapterButton);
+            var indexButton = MakeZoneButton("Update chapter index", false);
+            indexButton.Width = 240;
+            indexButton.Margin = new Padding(0, 0, 0, 4);
+            indexButton.Click += delegate { UpdateChapterIndex(); };
+            toolsBody.Controls.Add(indexButton);
+            var postingButton = MakeZoneButton("Copy clean text for posting", false);
+            postingButton.Width = 240;
+            postingButton.Margin = new Padding(0, 0, 0, 8);
+            postingButton.Click += delegate { CopyChapterForPosting(); };
+            toolsBody.Controls.Add(postingButton);
             toolsBody.Controls.Add(new Label
             {
                 Text = "New from template",
@@ -611,41 +630,39 @@ namespace Win7Note
                 zoneProjectText.Text = zoneProjectCacheText;
                 zoneRevisionText.Text = zoneRevisionCacheText;
                 if (zoneStoryButton != null) zoneStoryButton.Text = zoneStoryExists ? "Open Story Bible" : "Create Story Bible";
+                if (zoneNextChapterButton != null && zoneStats != null) zoneNextChapterButton.Text = "Next chapter — Chapter " + zoneStats.NextChapterNumber;
                 return;
             }
 
+            bool rootOk = root.Length > 0 && System.IO.Directory.Exists(root);
+            ManuscriptStats stats = null;
+            if (rootOk)
+            {
+                if (force || zoneStats == null || zoneStatsRoot != root || (now - zoneStatsAt).TotalSeconds >= 30)
+                {
+                    zoneStats = ManuscriptStats.Compute(root);
+                    zoneStatsRoot = root;
+                    zoneStatsAt = now;
+                }
+                stats = zoneStats;
+            }
+            zoneStoryExists = stats != null && stats.HasStoryBible;
+            zoneStoryPath = stats == null ? null : stats.StoryBiblePath;
+
             string projectText;
-            zoneStoryExists = false;
-            zoneStoryPath = null;
-            if (root.Length == 0 || !System.IO.Directory.Exists(root))
+            if (!rootOk)
             {
                 projectText = "Set a notebooks folder in Settings to see your project here.";
             }
+            else if (stats.Chapters.Count == 0)
+            {
+                projectText = (zoneStoryExists ? "Story Bible ✓" : "Story Bible — not created") + " · No chapters yet — use Next chapter below";
+            }
             else
             {
-                int characters = 0;
-                int chapters = 0;
-                foreach (FileFinderEntry entry in FileFinder.Search(root, "", 20000))
-                {
-                    if (!zoneStoryExists && string.Equals(entry.Title, "Story Bible", StringComparison.OrdinalIgnoreCase))
-                    {
-                        zoneStoryExists = true;
-                        zoneStoryPath = entry.FullPath;
-                    }
-                    string[] segments = entry.RelativePath.Split('/');
-                    for (int s = 0; s < segments.Length - 1; s++)
-                    {
-                        if (string.Equals(segments[s], "Characters", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(segments[s], "Character", StringComparison.OrdinalIgnoreCase))
-                        {
-                            characters++;
-                            break;
-                        }
-                    }
-                    if (entry.Title.StartsWith("Chapter", StringComparison.OrdinalIgnoreCase)) chapters++;
-                }
-                projectText = (zoneStoryExists ? "Story Bible ✓" : "Story Bible — not created") +
-                    "  ·  Characters: " + characters + "  ·  Chapters: " + chapters;
+                projectText = (zoneStoryExists ? "Story Bible ✓" : "Story Bible — not created")
+                    + " · " + stats.Chapters.Count + " chapters · " + stats.ChapterWords.ToString("N0") + " words"
+                    + "\navg " + stats.AverageChapterWords.ToString("N0") + " words/ch · latest " + stats.LatestChapterTitle;
             }
 
             string revisionText;
@@ -675,6 +692,7 @@ namespace Win7Note
             zoneProjectText.Text = projectText;
             zoneRevisionText.Text = revisionText;
             if (zoneStoryButton != null) zoneStoryButton.Text = zoneStoryExists ? "Open Story Bible" : "Create Story Bible";
+            if (zoneNextChapterButton != null) zoneNextChapterButton.Text = "Next chapter — Chapter " + (stats == null ? 1 : stats.NextChapterNumber);
         }
 
         void OpenOrCreateStoryBible()

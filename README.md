@@ -24,6 +24,7 @@ A lightweight, native Windows desktop app for novelists: a Win 7-style frameless
 - Interlinked novel tools: templates link to the Story Bible (new characters auto-register in its cast list), revision checklists are per-manuscript, routines can open a linked note, and backups include routines + checklists
 - Writing rhythm: net words written per day, a daily goal + streak and a last-7-days chart in the Writer's Zone
 - Routine sessions: a routine carries a word goal and sprint length, its alarm offers **Start writing** (opens/creates the linked chapter note, starts the sprint, tracks the goal)
+- Webnovel release kit: Writer's Zone manuscript stats (chapter count/words/average/latest), a **Next chapter** button that continues your numbering in the right folder with a hook + posting checklist page, a generated linked **Table of Contents** index, and one-click **clean plain-text copy for posting** (Royal Road / Scribble Hub ready)
 
 **3. Interactive TOC & Hybrid Organization**
 - Real nested `.md`/`.txt` folders on disk (Notebooks tree)
