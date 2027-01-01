@@ -29,5 +29,12 @@ namespace Win7Note
         public override Color ImageMarginGradientBegin { get { return palette.Panel; } }
         public override Color ImageMarginGradientMiddle { get { return palette.Panel; } }
         public override Color ImageMarginGradientEnd { get { return palette.Panel; } }
+        // Flat toolbar buttons: solid hover/pressed fills with a hairline border.
+        public override Color ButtonSelectedHighlight { get { return palette.Hover; } }
+        public override Color ButtonSelectedHighlightBorder { get { return palette.Border; } }
+        public override Color ButtonPressedHighlight { get { return palette.Selected; } }
+        public override Color ButtonPressedHighlightBorder { get { return palette.Border; } }
+        public override Color ButtonCheckedHighlight { get { return palette.Selected; } }
+        public override Color ButtonCheckedHighlightBorder { get { return palette.Border; } }
     }
 }

@@ -44,16 +44,9 @@ namespace Win7Note
                 e.Graphics.FillPath(brush, path);
         }
 
-        protected override void OnRenderButtonBackground(ToolStripButtonRenderEventArgs e)
-        {
-            if (!e.Button.Selected && !e.Button.Pressed) return; // flat panel shows through
-            Color fill = e.Button.Pressed ? palette.Selected : palette.Hover;
-            var rect = new Rectangle(e.Button.Bounds.X + 1, e.Button.Bounds.Y + 1,
-                Math.Max(1, e.Button.Bounds.Width - 2), Math.Max(1, e.Button.Bounds.Height - 2));
-            using (var path = Rounded(rect, 5f))
-            using (var brush = new SolidBrush(fill))
-                e.Graphics.FillPath(brush, path);
-        }
+        // Toolbar buttons keep the stock background, flattened via NoteColorTable's
+        // Button*Highlight entries (the net472 renderer has no button-background
+        // event-args type to override cleanly).
 
         static GraphicsPath Rounded(Rectangle bounds, float radius)
         {
