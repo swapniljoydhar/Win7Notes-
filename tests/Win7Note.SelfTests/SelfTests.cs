@@ -57,7 +57,8 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("Webnovel kit: stats, chapter page, posting text", TestWebNovelKit),
                 new KeyValuePair<string, Action>("120k words / 20 tabs stress and instant TOC jump", TestStress120k),
                 new KeyValuePair<string, Action>("Studio: Patreon stats, planner outline, snapshots, export", TestStudioCore),
-                new KeyValuePair<string, Action>("ICS import: Google Calendar export to local routines", TestIcsImport)
+                new KeyValuePair<string, Action>("ICS import: Google Calendar export to local routines", TestIcsImport),
+                new KeyValuePair<string, Action>("ICS import hardening: VTIMEZONE, splits, BYSETPOS, quirks", TestIcsImportHardening)
             };
             bool passed = true;
             foreach (KeyValuePair<string, Action> test in tests)
@@ -1256,6 +1257,109 @@ namespace Win7Note
             foreach (RoutineItem item in routines)
                 if (item.ExternalId != null && item.ExternalId.StartsWith(prefix) && item.Date == date) return item;
             return null;
+        }
+
+
+        static void TestIcsImportHardening()
+        {
+            string ics = string.Join("\r\n", new[]
+            {
+                "BEGIN:VCALENDAR",
+                "VERSION:2.0",
+                "BEGIN:VTIMEZONE",
+                "TZID:Custom/Fake-Zone",
+                "BEGIN:STANDARD",
+                "DTSTART:20200101T000000",
+                "TZOFFSETFROM:+0530",
+                "TZOFFSETTO:+0530",
+                "END:STANDARD",
+                "END:VTIMEZONE",
+                "BEGIN:VEVENT",
+                "UID:fake@test",
+                "SUMMARY:Fake zone event",
+                "DTSTART;TZID=Custom/Fake-Zone:20270210T090000",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:fakeq@test",
+                "SUMMARY:Quoted zone event",
+                "DTSTART;TZID=\"Custom/Fake-Zone\":20270210T090000",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:meet@test",
+                "SUMMARY:Call with editor",
+                "DTSTART:20270212T150000",
+                "X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:notitle@test",
+                "DTSTART:20270203T120000",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:setpos@test",
+                "SUMMARY:Last weekday post",
+                "DTSTART:20270226T090000",
+                "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:split@test",
+                "SUMMARY:Daily chapter push",
+                "DTSTART:20270201T100000",
+                "RRULE:FREQ=DAILY;COUNT=10",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:split@test",
+                "RECURRENCE-ID;RANGE=THISANDFUTURE:20270205T100000",
+                "SUMMARY:Daily chapter push (evenings)",
+                "DTSTART:20270205T180000",
+                "RRULE:FREQ=DAILY;COUNT=3",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:sir@test",
+                "SUMMARY:[BENGALI TITLE PLACEHOLDER]",
+                "DTSTART:20270815T110000",
+                "END:VEVENT",
+                "END:VCALENDAR"
+            });
+            ics = ics.Replace("[BENGALI TITLE PLACEHOLDER]", "স্যার এর সাথে কল");
+
+            var routines = new List<RoutineItem>();
+            IcsImporter.ImportInto(routines, new[] { ics });
+
+            // VTIMEZONE-defined fixed offset (+05:30) must drive conversion
+            // when no system zone matches the TZID (quoted or not).
+            DateTime expectedFake = TimeZoneInfo.ConvertTimeFromUtc(new DateTime(2027, 2, 10, 3, 30, 0, DateTimeKind.Utc), TimeZoneInfo.Local);
+            foreach (string uid in new[] { "fake@test", "fakeq@test" })
+            {
+                RoutineItem item = FindRoutine(routines, uid);
+                Assert(item != null, uid + " must import via its VTIMEZONE");
+                Assert(item.Date == expectedFake.ToString("yyyy-MM-dd") && item.Minutes == expectedFake.Hour * 60 + expectedFake.Minute,
+                    uid + " must convert with the VTIMEZONE offset (got " + item.Date + " +" + item.Minutes + "m, want " + expectedFake + ")");
+            }
+
+            RoutineItem meet = FindRoutine(routines, "meet@test");
+            Assert(meet != null && meet.Notes.Contains("Google Meet") && meet.Notes.Contains("meet.google.com/abc-defg-hij"),
+                "Google Meet link must land in the notes, got: " + (meet == null ? "<missing>" : meet.Notes));
+
+            RoutineItem notitle = FindRoutine(routines, "notitle@test");
+            Assert(notitle != null && notitle.Title == "(Untitled event)", "missing SUMMARY must become (Untitled event)");
+
+            RoutineItem sir = FindRoutine(routines, "sir@test");
+            Assert(sir != null && sir.Title.Contains("স্যার"), "non-ASCII (Bengali) titles must survive the import");
+
+            // BYSETPOS=-1 over weekdays = last weekday of each month.
+            Assert(CountExternal(routines, "setpos@test|") >= 24, "BYSETPOS monthly series must expand for years, got " + CountExternal(routines, "setpos@test|"));
+            Assert(FindDated(routines, "setpos@test|", "2027-02-26") != null, "last weekday of Feb 2027 is Fri Feb 26");
+            Assert(FindDated(routines, "setpos@test|", "2027-03-31") != null, "last weekday of Mar 2027 is Wed Mar 31");
+            Assert(FindDated(routines, "setpos@test|", "2027-03-30") == null, "Mar 30 must not be imported by a BYSETPOS=-1 rule");
+
+            // THISANDFUTURE split: master stops before Feb 5, evenings take over.
+            Assert(CountExternal(routines, "split@test|") == 7, "split series total wrong: " + CountExternal(routines, "split@test|"));
+            Assert(CountExternal(routines, "split@test|R") == 3, "split sub-series must have its 3 evening occurrences");
+            RoutineItem feb4 = FindDated(routines, "split@test|2027", "2027-02-04");
+            Assert(feb4 != null && feb4.Minutes == 10 * 60, "master series must keep Feb 4 at 10:00");
+            RoutineItem feb5 = FindDated(routines, "split@test|", "2027-02-05");
+            Assert(feb5 != null && feb5.Minutes == 18 * 60, "Feb 5 must come from the split series at 18:00, got " + (feb5 == null ? "<missing>" : feb5.Minutes.ToString()));
+            Assert(FindDated(routines, "split@test|R", "2027-02-07") != null, "split series must run Feb 5-7");
         }
 
     }

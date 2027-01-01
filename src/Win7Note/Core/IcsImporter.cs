@@ -45,6 +45,7 @@ namespace Win7Note
         {
             public readonly IcsImportResult Result = new IcsImportResult();
             public readonly HashSet<string> WarnedZones = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            public readonly Dictionary<string, CustomZone> CustomZones = new Dictionary<string, CustomZone>(StringComparer.OrdinalIgnoreCase);
             public int DefaultedReminders;
 
             public void Warn(string message)
@@ -69,7 +70,7 @@ namespace Win7Note
             public Prop DtStart, DtEnd, RecurrenceId, RRule;
             public readonly List<Prop> ExDates = new List<Prop>();
             public readonly List<Prop> RDates = new List<Prop>();
-            public string Uid = "", Summary = "", Description = "", Location = "", Status = "";
+            public string Uid = "", Summary = "", Description = "", Location = "", Status = "", Conference = "";
 
             public Prop First(string name)
             {
@@ -103,6 +104,7 @@ namespace Win7Note
             public readonly List<int> ByMonth = new List<int>();
             public readonly List<int> ByMonthDay = new List<int>();
             public readonly List<ByDayToken> ByDay = new List<ByDayToken>();
+            public readonly List<int> BySetPos = new List<int>();
             public bool HasUnsupported;
         }
 
@@ -121,9 +123,25 @@ namespace Win7Note
                 if (item != null && !string.IsNullOrEmpty(item.ExternalId) && !byExternal.ContainsKey(item.ExternalId))
                     byExternal[item.ExternalId] = item;
 
-            // First pass: index masters, recurrence exceptions and cancellations.
+            // Repeated components (same UID + RECURRENCE-ID): highest SEQUENCE wins.
+            var bestByKey = new Dictionary<string, RawEvent>(StringComparer.Ordinal);
+            foreach (RawEvent ev in events)
+            {
+                string key = EffectiveUid(ev) + "\n" + (ev.RecurrenceId == null ? "" : (ev.RecurrenceId.Value ?? "").Trim());
+                RawEvent existing;
+                if (!bestByKey.TryGetValue(key, out existing) || SequenceOf(ev) >= SequenceOf(existing))
+                    bestByKey[key] = ev;
+            }
+            var winners = new HashSet<RawEvent>(bestByKey.Values);
+            var liveEvents = new List<RawEvent>();
+            foreach (RawEvent ev in events)
+                if (winners.Contains(ev)) liveEvents.Add(ev);
+            events = liveEvents;
+
+            // First pass: index masters, recurrence exceptions, splits and cancellations.
             var mastersByUid = new Dictionary<string, RawEvent>(StringComparer.Ordinal);
             var exceptionsByUid = new Dictionary<string, List<RawEvent>>(StringComparer.Ordinal);
+            var splitsByUid = new Dictionary<string, List<RawEvent>>(StringComparer.Ordinal);
             var cancelledUids = new HashSet<string>(StringComparer.Ordinal);
             foreach (RawEvent ev in events)
             {
@@ -133,6 +151,12 @@ namespace Win7Note
                     List<RawEvent> list;
                     if (!exceptionsByUid.TryGetValue(uid, out list)) { list = new List<RawEvent>(); exceptionsByUid[uid] = list; }
                     list.Add(ev);
+                    if (IsThisAndFuture(ev))
+                    {
+                        List<RawEvent> splitList;
+                        if (!splitsByUid.TryGetValue(uid, out splitList)) { splitList = new List<RawEvent>(); splitsByUid[uid] = splitList; }
+                        splitList.Add(ev);
+                    }
                 }
                 else if (!mastersByUid.ContainsKey(uid))
                 {
@@ -149,6 +173,12 @@ namespace Win7Note
                 if (string.Equals(ev.Status, "CANCELLED", StringComparison.OrdinalIgnoreCase))
                 {
                     ctx.Result.Skipped++;
+                    continue;
+                }
+                if (ev.RecurrenceId != null && IsThisAndFuture(ev))
+                {
+                    if (cancelledUids.Contains(uid)) continue; // series was cancelled wholesale
+                    ProcessSplitSeries(ev, uid, mastersByUid, exceptionsByUid, splitsByUid, target, byExternal, ctx);
                     continue;
                 }
                 if (ev.RecurrenceId != null)
@@ -186,8 +216,19 @@ namespace Win7Note
                         if (exc.RecurrenceId != null)
                             excludeKeys.Add(RecurrenceKey(exc.RecurrenceId, start, ctx));
 
-                RRule rule = ev.RRule == null ? null : ParseRRule(ev.RRule.Value, ctx, ev);
-                bool native = rule != null && CanMapNatively(rule, excludeKeys.Count > 0 || ev.RDates.Count > 0);
+                // A "this and following" split (or its cancellation) ends this
+                // series at the split's recurrence point.
+                DateTime? stopBefore = null;
+                List<RawEvent> splits;
+                if (splitsByUid.TryGetValue(uid, out splits))
+                    foreach (RawEvent split in splits)
+                    {
+                        DateTime wall = RecurrenceWall(split.RecurrenceId, start, ctx);
+                        if (wall != DateTime.MaxValue && (!stopBefore.HasValue || wall < stopBefore.Value)) stopBefore = wall;
+                    }
+
+                RRule rule = ev.RRule == null ? null : ParseRRule(ev.RRule.Value, ctx, ev.Summary);
+                bool native = rule != null && !stopBefore.HasValue && CanMapNatively(rule, excludeKeys.Count > 0 || ev.RDates.Count > 0);
                 if (rule == null)
                 {
                     ApplyRoutine(MakeOnceRoutine(ev, start, start.Wall, uid, LeadFor(ev, ctx), ctx), target, byExternal, ctx);
@@ -198,7 +239,7 @@ namespace Win7Note
                 }
                 else
                 {
-                    ExpandSeries(ev, start, rule, excludeKeys, uid, target, byExternal, ctx);
+                    ExpandSeries(ev, start, rule, excludeKeys, uid, target, byExternal, ctx, stopBefore);
                 }
             }
 
@@ -313,6 +354,11 @@ namespace Win7Note
                 if (sb.Length > 0) sb.Append("\n");
                 sb.Append(description);
             }
+            if (!string.IsNullOrWhiteSpace(ev.Conference) && !description.Contains(ev.Conference.Trim()))
+            {
+                if (sb.Length > 0) sb.Append("\n\n");
+                sb.Append("Google Meet: ").Append(ev.Conference.Trim());
+            }
             string notes = sb.ToString().Trim();
             if (notes.Length > 8000) notes = notes.Substring(0, 8000);
             return notes;
@@ -400,20 +446,23 @@ namespace Win7Note
             readonly DateTime untilWall;
             readonly bool hasUntil;
             readonly DateTime horizonWall;
+            readonly DateTime? stopBefore;
 
-            public OccurrenceCollector(HashSet<string> excluded, int? count, SpecDate until, DateTime untilWall, DateTime horizonWall)
+            public OccurrenceCollector(HashSet<string> excluded, int? count, SpecDate until, DateTime untilWall, DateTime horizonWall, DateTime? stopBefore)
             {
                 this.excluded = excluded ?? new HashSet<string>();
                 this.count = count;
                 hasUntil = until != null;
                 this.untilWall = untilWall;
                 this.horizonWall = horizonWall;
+                this.stopBefore = stopBefore;
             }
 
             // Returns false when generation should stop.
             public bool Consider(DateTime candidate)
             {
                 if (hasUntil && candidate > untilWall) return false;
+                if (stopBefore.HasValue && candidate >= stopBefore.Value) return false; // a split series takes over here
                 if (candidate > horizonWall) { Truncated = true; return false; }
                 Generated++;
                 string key = Key(candidate);
@@ -424,8 +473,68 @@ namespace Win7Note
             }
         }
 
-        static void ExpandSeries(RawEvent ev, SpecDate start, RRule rule, HashSet<string> excludeKeys, string uid,
+        // A RANGE=THISANDFUTURE component continues the series from its own
+        // DTSTART (Google's "this and following events" edit). It gets its own
+        // sub-series identity (UID|R<recurrence point>) and stops at the next
+        // split; the earlier series stops at this split's recurrence point.
+        static void ProcessSplitSeries(RawEvent ev, string uid, Dictionary<string, RawEvent> mastersByUid,
+            Dictionary<string, List<RawEvent>> exceptionsByUid, Dictionary<string, List<RawEvent>> splitsByUid,
             IList<RoutineItem> target, Dictionary<string, RoutineItem> byExternal, ImportContext ctx)
+        {
+            SpecDate spec = ParseSpec(ev.DtStart, ctx);
+            if (spec == null) { ctx.Result.Skipped++; return; }
+
+            RawEvent master;
+            SpecDate masterSpec = null;
+            RRule masterRule = null;
+            if (mastersByUid.TryGetValue(uid, out master))
+            {
+                masterSpec = ParseSpec(master.DtStart, ctx);
+                if (master.RRule != null) masterRule = ParseRRule(master.RRule.Value, ctx, master.Summary);
+            }
+            string seriesUid = uid + "|R" + RecurrenceKey(ev.RecurrenceId, masterSpec ?? spec, ctx);
+
+            // The split carries its own RRULE in Google exports; when it does
+            // not, the original series rule continues from the new start.
+            RRule rule = ev.RRule != null ? ParseRRule(ev.RRule.Value, ctx, ev.Summary) : masterRule;
+            if (rule == null)
+            {
+                ApplyRoutine(MakeOnceRoutine(ev, spec, spec.Wall, seriesUid, LeadFor(ev, ctx), ctx), target, byExternal, ctx);
+                return;
+            }
+
+            var excludeKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Prop ex in ev.ExDates)
+                foreach (SpecDate exSpec in ParseSpecList(ex, ctx))
+                    excludeKeys.Add(Key(SpecToSeriesWall(exSpec, spec, ctx)));
+            List<RawEvent> exceptions;
+            if (exceptionsByUid.TryGetValue(uid, out exceptions))
+                foreach (RawEvent exc in exceptions)
+                {
+                    if (exc.RecurrenceId == null || IsThisAndFuture(exc)) continue;
+                    DateTime wall = RecurrenceWall(exc.RecurrenceId, spec, ctx);
+                    if (wall >= spec.Wall) excludeKeys.Add(Key(wall));
+                }
+
+            DateTime? stopBefore = null;
+            List<RawEvent> splits;
+            if (splitsByUid.TryGetValue(uid, out splits))
+                foreach (RawEvent split in splits)
+                {
+                    if (ReferenceEquals(split, ev)) continue;
+                    DateTime wall = RecurrenceWall(split.RecurrenceId, spec, ctx);
+                    if (wall != DateTime.MaxValue && wall > spec.Wall && (!stopBefore.HasValue || wall < stopBefore.Value)) stopBefore = wall;
+                }
+
+            bool native = !stopBefore.HasValue && CanMapNatively(rule, excludeKeys.Count > 0 || ev.RDates.Count > 0);
+            if (native)
+                ApplyRoutine(MakeNativeRoutine(ev, spec, rule, seriesUid, LeadFor(ev, ctx), ctx), target, byExternal, ctx);
+            else
+                ExpandSeries(ev, spec, rule, excludeKeys, seriesUid, target, byExternal, ctx, stopBefore);
+        }
+
+        static void ExpandSeries(RawEvent ev, SpecDate start, RRule rule, HashSet<string> excludeKeys, string uid,
+            IList<RoutineItem> target, Dictionary<string, RoutineItem> byExternal, ImportContext ctx, DateTime? stopBeforeWall)
         {
             DateTime startWall = start.Wall;
             DateTime untilWall = DateTime.MaxValue;
@@ -438,7 +547,7 @@ namespace Win7Note
             DateTime horizon = nowWall.AddYears(ExpansionHorizonYears);
             if (startWall > horizon) horizon = startWall.AddYears(ExpansionHorizonYears);
 
-            var collector = new OccurrenceCollector(excludeKeys, rule.Count, rule.Until, untilWall, horizon);
+            var collector = new OccurrenceCollector(excludeKeys, rule.Count, rule.Until, untilWall, horizon, stopBeforeWall);
             // DTSTART is always the first occurrence of the series.
             bool go = collector.Consider(startWall);
             if (go)
@@ -556,31 +665,47 @@ namespace Win7Note
 
         static IEnumerable<int> MonthCandidateDays(int year, int month, DateTime startWall, RRule rule)
         {
-            var days = new SortedSet<int>();
             int daysInMonth = DateTime.DaysInMonth(year, month);
-            if (rule.ByMonthDay.Count > 0)
+            var monthDays = new SortedSet<int>();
+            foreach (int md in rule.ByMonthDay)
             {
-                foreach (int md in rule.ByMonthDay)
-                {
-                    int d = md > 0 ? md : daysInMonth + md + 1;
-                    if (d >= 1 && d <= daysInMonth) days.Add(d);
-                }
+                int d = md > 0 ? md : daysInMonth + md + 1;
+                if (d >= 1 && d <= daysInMonth) monthDays.Add(d);
             }
-            if (rule.ByDay.Count > 0)
+            var byDays = new SortedSet<int>();
+            foreach (ByDayToken token in rule.ByDay)
             {
-                foreach (ByDayToken token in rule.ByDay)
-                {
-                    var matches = new List<int>();
-                    for (int d = 1; d <= daysInMonth; d++)
-                        if (new DateTime(year, month, d).DayOfWeek == token.Day) matches.Add(d);
-                    if (token.Ordinal == 0) foreach (int d in matches) days.Add(d);
-                    else if (token.Ordinal > 0 && token.Ordinal <= matches.Count) days.Add(matches[token.Ordinal - 1]);
-                    else if (token.Ordinal < 0 && -token.Ordinal <= matches.Count) days.Add(matches[matches.Count + token.Ordinal]);
-                }
+                var matches = new List<int>();
+                for (int d = 1; d <= daysInMonth; d++)
+                    if (new DateTime(year, month, d).DayOfWeek == token.Day) matches.Add(d);
+                if (token.Ordinal == 0) foreach (int d in matches) byDays.Add(d);
+                else if (token.Ordinal > 0 && token.Ordinal <= matches.Count) byDays.Add(matches[token.Ordinal - 1]);
+                else if (token.Ordinal < 0 && -token.Ordinal <= matches.Count) byDays.Add(matches[matches.Count + token.Ordinal]);
             }
-            if (rule.ByMonthDay.Count == 0 && rule.ByDay.Count == 0)
+            // With both present the rule means month-days that also fall on
+            // those weekdays (RFC 5545 expansion); with one, just that set.
+            var days = new List<int>();
+            if (monthDays.Count > 0 && byDays.Count > 0)
             {
-                if (startWall.Day <= daysInMonth) days.Add(startWall.Day);
+                foreach (int d in monthDays) if (byDays.Contains(d)) days.Add(d);
+            }
+            else if (monthDays.Count > 0) days.AddRange(monthDays);
+            else if (byDays.Count > 0) days.AddRange(byDays);
+            else if (startWall.Day <= daysInMonth) days.Add(startWall.Day);
+
+            // BYSETPOS picks positions inside the month's set, evaluated last:
+            // FREQ=MONTHLY;BYDAY=MO..FR;BYSETPOS=-1 is the last weekday.
+            bool applySetPos = rule.BySetPos.Count > 0 &&
+                (rule.Freq == "MONTHLY" || (rule.Freq == "YEARLY" && rule.ByMonth.Count <= 1));
+            if (applySetPos)
+            {
+                var picked = new SortedSet<int>();
+                foreach (int pos in rule.BySetPos)
+                {
+                    int idx = pos > 0 ? pos - 1 : days.Count + pos;
+                    if (idx >= 0 && idx < days.Count) picked.Add(days[idx]);
+                }
+                days = new List<int>(picked);
             }
             foreach (int d in days) yield return d;
         }
@@ -652,7 +777,7 @@ namespace Win7Note
 
         // ---- RRULE / spec parsing ----------------------------------------------
 
-        static RRule ParseRRule(string value, ImportContext ctx, RawEvent ev)
+        static RRule ParseRRule(string value, ImportContext ctx, string titleForWarning)
         {
             var rule = new RRule();
             foreach (string part in (value ?? "").Split(';'))
@@ -675,11 +800,13 @@ namespace Win7Note
                         if (TryParseByDay(tok, out parsed)) rule.ByDay.Add(parsed);
                     }
                 }
+                else if (key == "BYSETPOS") rule.BySetPos.AddRange(ParseIntList(val));
                 else if (key.StartsWith("BY")) rule.HasUnsupported = true;
             }
             if (rule.Freq.Length == 0) rule.HasUnsupported = true;
+            if (rule.BySetPos.Count > 0 && rule.Freq != "MONTHLY" && rule.Freq != "YEARLY") rule.HasUnsupported = true;
             if (rule.HasUnsupported)
-                ctx.Warn("Recurring event \"" + TrimForWarning(ev.Summary) + "\" uses recurrence options Win7Note can't reproduce exactly; it was imported occurrence-by-occurrence where possible.");
+                ctx.Warn("Recurring event \"" + TrimForWarning(titleForWarning) + "\" uses recurrence options Win7Note can't reproduce exactly; it was imported occurrence-by-occurrence where possible.");
             return rule;
         }
 
@@ -839,21 +966,168 @@ namespace Win7Note
 
         static readonly Dictionary<string, TimeZoneInfo> ZoneCache = new Dictionary<string, TimeZoneInfo>(StringComparer.OrdinalIgnoreCase);
 
-        static TimeZoneInfo ResolveZone(string tzid)
+        // One STANDARD/DAYLIGHT observance from a VTIMEZONE component.
+        sealed class Observance
+        {
+            public DateTime DtStartWall;
+            public TimeSpan OffsetFrom;
+            public TimeSpan OffsetTo;
+            public RRule Rule;
+            public readonly List<DateTime> RDates = new List<DateTime>();
+        }
+
+        // A time zone defined by the file itself (VTIMEZONE). The offset in
+        // force at any instant is the TZOFFSETTO of the observance with the
+        // latest onset at or before it; onsets are local wall times read in
+        // TZOFFSETFROM, so onset UTC = DTSTART - TZOFFSETFROM (RFC 5545 3.6.5).
+        sealed class CustomZone
+        {
+            public string Id = "";
+            public readonly List<Observance> Observances = new List<Observance>();
+
+            sealed class Onset
+            {
+                public DateTime Utc;
+                public TimeSpan OffsetTo;
+                public TimeSpan OffsetFrom;
+            }
+
+            List<Onset> onsetsCache = new List<Onset>();
+            int builtThroughYear = -1;
+
+            List<Onset> OnsetsThrough(int year)
+            {
+                if (year <= builtThroughYear) return onsetsCache;
+                var list = new List<Onset>();
+                foreach (Observance obs in Observances)
+                {
+                    foreach (DateTime wall in ObservanceWalls(obs, year))
+                    {
+                        DateTime utc;
+                        try { utc = DateTime.SpecifyKind(wall - obs.OffsetFrom, DateTimeKind.Utc); }
+                        catch { continue; }
+                        list.Add(new Onset { Utc = utc, OffsetTo = obs.OffsetTo, OffsetFrom = obs.OffsetFrom });
+                    }
+                }
+                list.Sort(delegate(Onset a, Onset b) { return a.Utc.CompareTo(b.Utc); });
+                onsetsCache = list;
+                builtThroughYear = year;
+                return list;
+            }
+
+            IEnumerable<DateTime> ObservanceWalls(Observance obs, int throughYear)
+            {
+                var walls = new List<DateTime>();
+                walls.Add(obs.DtStartWall);
+                foreach (DateTime d in obs.RDates) walls.Add(d);
+                if (obs.Rule != null)
+                {
+                    int generated = 1; // DTSTART counts toward COUNT
+                    foreach (DateTime cand in EnumerateCandidates(obs.DtStartWall, obs.Rule))
+                    {
+                        if (cand <= obs.DtStartWall) continue;
+                        if (cand.Year > throughYear) break;
+                        if (obs.Rule.Count.HasValue && generated >= obs.Rule.Count.Value) break;
+                        if (obs.Rule.Until != null && cand > obs.Rule.Until.Wall) break;
+                        walls.Add(cand);
+                        generated++;
+                    }
+                }
+                walls.Sort();
+                return walls;
+            }
+
+            public TimeSpan OffsetAtUtc(DateTime utc)
+            {
+                List<Onset> onsets = OnsetsThrough(utc.Year + 1);
+                TimeSpan offset = onsets.Count > 0 ? onsets[0].OffsetFrom : TimeSpan.Zero;
+                foreach (Onset onset in onsets)
+                {
+                    if (onset.Utc <= utc) offset = onset.OffsetTo;
+                    else break;
+                }
+                return offset;
+            }
+
+            public TimeSpan OffsetAtWall(DateTime wall)
+            {
+                // Guess the offset, convert, then re-read the offset actually
+                // in force at that instant (handles transition neighborhoods).
+                TimeSpan guess = OffsetAtUtc(DateTime.SpecifyKind(wall, DateTimeKind.Utc));
+                DateTime utc = DateTime.SpecifyKind(wall, DateTimeKind.Unspecified) - guess;
+                return OffsetAtUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
+            }
+
+            public DateTime WallToUtc(DateTime wall)
+            {
+                DateTime utc = wall - OffsetAtWall(wall);
+                return DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+            }
+
+            public DateTime UtcToWall(DateTime utc)
+            {
+                DateTime utcWall = DateTime.SpecifyKind(utc, DateTimeKind.Unspecified);
+                return utcWall + OffsetAtUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
+            }
+        }
+
+        sealed class ResolvedZone
+        {
+            public TimeZoneInfo Sys;
+            public CustomZone Custom;
+
+            public DateTime WallToUtc(DateTime wall)
+            {
+                var unspecified = DateTime.SpecifyKind(wall, DateTimeKind.Unspecified);
+                if (Sys != null) return TimeZoneInfo.ConvertTime(unspecified, Sys, TimeZoneInfo.Utc);
+                return Custom.WallToUtc(unspecified);
+            }
+
+            public DateTime UtcToWall(DateTime utc)
+            {
+                var utcKind = DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+                if (Sys != null) return DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(utcKind, Sys), DateTimeKind.Unspecified);
+                return Custom.UtcToWall(utcKind);
+            }
+
+            public DateTime WallToLocalWall(DateTime wall)
+            {
+                DateTime utc = WallToUtc(wall);
+                return DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(utc, TimeZoneInfo.Local), DateTimeKind.Unspecified);
+            }
+
+            public DateTime LocalWallToWall(DateTime localWall)
+            {
+                DateTime utc = TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(localWall, DateTimeKind.Unspecified), TimeZoneInfo.Local);
+                return UtcToWall(utc);
+            }
+        }
+
+        static ResolvedZone ResolveZone(string tzid, ImportContext ctx)
         {
             if (string.IsNullOrEmpty(tzid)) return null;
-            TimeZoneInfo cached;
-            if (ZoneCache.TryGetValue(tzid, out cached)) return cached;
-            TimeZoneInfo zone = null;
-            string mapped;
-            string[] candidates = IanaToWindows.TryGetValue(tzid, out mapped) ? new[] { mapped, tzid } : new[] { tzid };
-            foreach (string candidate in candidates)
+            TimeZoneInfo sys;
+            if (ZoneCache.TryGetValue(tzid, out sys))
             {
-                try { zone = TimeZoneInfo.FindSystemTimeZoneById(candidate); break; }
-                catch { }
+                if (sys != null) return new ResolvedZone { Sys = sys };
             }
-            ZoneCache[tzid] = zone;
-            return zone;
+            else
+            {
+                string mapped;
+                string[] candidates = IanaToWindows.TryGetValue(tzid, out mapped) ? new[] { mapped, tzid } : new[] { tzid };
+                sys = null;
+                foreach (string candidate in candidates)
+                {
+                    try { sys = TimeZoneInfo.FindSystemTimeZoneById(candidate); break; }
+                    catch { sys = null; }
+                }
+                ZoneCache[tzid] = sys;
+                if (sys != null) return new ResolvedZone { Sys = sys };
+            }
+            CustomZone custom;
+            if (ctx != null && ctx.CustomZones.TryGetValue(tzid, out custom) && custom.Observances.Count > 0)
+                return new ResolvedZone { Custom = custom };
+            return null;
         }
 
         static void WarnUnknownZoneOnce(ImportContext ctx, string tzid)
@@ -872,14 +1146,9 @@ namespace Win7Note
             }
             if (spec.Tzid != null)
             {
-                TimeZoneInfo zone = ResolveZone(spec.Tzid);
+                ResolvedZone zone = ResolveZone(spec.Tzid, ctx);
                 if (zone == null) { WarnUnknownZoneOnce(ctx, spec.Tzid); return sourceWall; }
-                try
-                {
-                    return DateTime.SpecifyKind(
-                        TimeZoneInfo.ConvertTime(DateTime.SpecifyKind(sourceWall, DateTimeKind.Unspecified), zone, TimeZoneInfo.Local),
-                        DateTimeKind.Unspecified);
-                }
+                try { return zone.WallToLocalWall(sourceWall); }
                 catch { WarnUnknownZoneOnce(ctx, spec.Tzid); return sourceWall; }
             }
             return sourceWall;
@@ -894,27 +1163,27 @@ namespace Win7Note
                 if (series.IsUtc && spec.IsUtc) return spec.Wall;
                 if (series.IsUtc && spec.Tzid != null)
                 {
-                    TimeZoneInfo zone = ResolveZone(spec.Tzid);
+                    ResolvedZone zone = ResolveZone(spec.Tzid, ctx);
                     if (zone != null)
-                        return DateTime.SpecifyKind(TimeZoneInfo.ConvertTime(DateTime.SpecifyKind(spec.Wall, DateTimeKind.Unspecified), zone, TimeZoneInfo.Utc), DateTimeKind.Unspecified);
+                        return DateTime.SpecifyKind(zone.WallToUtc(spec.Wall), DateTimeKind.Unspecified);
                     WarnUnknownZoneOnce(ctx, spec.Tzid);
                     return spec.Wall;
                 }
                 if (!series.IsUtc && series.Tzid != null && spec.IsUtc)
                 {
-                    TimeZoneInfo zone = ResolveZone(series.Tzid);
+                    ResolvedZone zone = ResolveZone(series.Tzid, ctx);
                     if (zone != null)
-                        return DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(spec.Wall, DateTimeKind.Utc), zone), DateTimeKind.Unspecified);
+                        return zone.UtcToWall(DateTime.SpecifyKind(spec.Wall, DateTimeKind.Utc));
                     WarnUnknownZoneOnce(ctx, series.Tzid);
                     return spec.Wall;
                 }
                 if (series.Tzid != null && spec.Tzid != null)
                 {
                     if (string.Equals(series.Tzid, spec.Tzid, StringComparison.OrdinalIgnoreCase)) return spec.Wall;
-                    TimeZoneInfo from = ResolveZone(spec.Tzid);
-                    TimeZoneInfo to = ResolveZone(series.Tzid);
+                    ResolvedZone from = ResolveZone(spec.Tzid, ctx);
+                    ResolvedZone to = ResolveZone(series.Tzid, ctx);
                     if (from != null && to != null)
-                        return DateTime.SpecifyKind(TimeZoneInfo.ConvertTime(DateTime.SpecifyKind(spec.Wall, DateTimeKind.Unspecified), from, to), DateTimeKind.Unspecified);
+                        return to.UtcToWall(from.WallToUtc(spec.Wall));
                     return spec.Wall;
                 }
             }
@@ -932,9 +1201,8 @@ namespace Win7Note
                     return DateTime.SpecifyKind(TimeZoneInfo.ConvertTimeToUtc(nowLocal, TimeZoneInfo.Local), DateTimeKind.Unspecified);
                 if (series.Tzid != null)
                 {
-                    TimeZoneInfo zone = ResolveZone(series.Tzid);
-                    if (zone != null)
-                        return DateTime.SpecifyKind(TimeZoneInfo.ConvertTime(nowLocal, TimeZoneInfo.Local, zone), DateTimeKind.Unspecified);
+                    ResolvedZone zone = ResolveZone(series.Tzid, ctx);
+                    if (zone != null) return zone.LocalWallToWall(nowLocal);
                     WarnUnknownZoneOnce(ctx, series.Tzid);
                 }
             }
@@ -947,6 +1215,28 @@ namespace Win7Note
         static string Key(DateTime wall)
         {
             return wall.ToString("yyyyMMddTHHmmss", CultureInfo.InvariantCulture);
+        }
+
+        static DateTime RecurrenceWall(Prop recurrenceId, SpecDate series, ImportContext ctx)
+        {
+            SpecDate spec = ParseSpec(recurrenceId, ctx);
+            if (spec == null) return DateTime.MaxValue;
+            return SpecToSeriesWall(spec, series, ctx);
+        }
+
+        static bool IsThisAndFuture(RawEvent ev)
+        {
+            if (ev == null || ev.RecurrenceId == null) return false;
+            string range;
+            return ev.RecurrenceId.Params.TryGetValue("RANGE", out range) &&
+                string.Equals(range, "THISANDFUTURE", StringComparison.OrdinalIgnoreCase);
+        }
+
+        static int SequenceOf(RawEvent ev)
+        {
+            Prop p = ev.First("SEQUENCE");
+            int n;
+            return p != null && int.TryParse((p.Value ?? "").Trim(), out n) ? n : 0;
         }
 
         static string RecurrenceKey(Prop recurrenceId, SpecDate series, ImportContext ctx)
@@ -1018,6 +1308,9 @@ namespace Win7Note
             List<Prop> currentAlarm = null;
             int eventDepth = -1;
             bool sawTodo = false;
+            CustomZone currentZone = null;
+            Observance currentObs = null;
+            List<Prop> currentObsProps = null;
 
             foreach (string line in lines)
             {
@@ -1038,6 +1331,15 @@ namespace Win7Note
                     {
                         currentAlarm = new List<Prop>();
                     }
+                    else if (comp == "VTIMEZONE")
+                    {
+                        currentZone = new CustomZone();
+                    }
+                    else if ((comp == "STANDARD" || comp == "DAYLIGHT") && currentZone != null)
+                    {
+                        currentObs = new Observance();
+                        currentObsProps = new List<Prop>();
+                    }
                     else if (comp == "VTODO")
                     {
                         sawTodo = true;
@@ -1052,6 +1354,21 @@ namespace Win7Note
                         current.Alarms.Add(currentAlarm);
                         currentAlarm = null;
                     }
+                    if ((comp == "STANDARD" || comp == "DAYLIGHT") && currentZone != null && currentObs != null)
+                    {
+                        FinishObservance(currentObsProps, currentObs, ctx);
+                        currentZone.Observances.Add(currentObs);
+                        currentObs = null;
+                        currentObsProps = null;
+                    }
+                    if (comp == "VTIMEZONE" && currentZone != null)
+                    {
+                        if (!string.IsNullOrWhiteSpace(currentZone.Id) && !ctx.CustomZones.ContainsKey(currentZone.Id))
+                            ctx.CustomZones[currentZone.Id] = currentZone;
+                        currentZone = null;
+                        currentObs = null;
+                        currentObsProps = null;
+                    }
                     if (comp == "VEVENT" && current != null && stack.Count - 1 == eventDepth)
                     {
                         FinishEvent(current);
@@ -1064,12 +1381,50 @@ namespace Win7Note
                     continue;
                 }
 
-                if (currentAlarm != null) currentAlarm.Add(prop);
+                if (currentObsProps != null) currentObsProps.Add(prop);
+                else if (currentAlarm != null) currentAlarm.Add(prop);
+                else if (currentZone != null && currentObs == null && prop.Name == "TZID") currentZone.Id = (prop.Value ?? "").Trim();
                 else if (current != null && stack.Count - 1 == eventDepth) current.Props.Add(prop);
             }
             if (sawTodo)
                 ctx.Warn("The file also contained to-dos, which were not imported — only calendar events come across.");
             return events;
+        }
+
+        static void FinishObservance(List<Prop> props, Observance obs, ImportContext ctx)
+        {
+            foreach (Prop p in props)
+            {
+                if (p.Name == "DTSTART")
+                {
+                    DateTime wall;
+                    if (TryParseWallDigits((p.Value ?? "").Trim(), out wall)) obs.DtStartWall = wall;
+                }
+                else if (p.Name == "TZOFFSETFROM") obs.OffsetFrom = ParseUtcOffset(p.Value);
+                else if (p.Name == "TZOFFSETTO") obs.OffsetTo = ParseUtcOffset(p.Value);
+                else if (p.Name == "RRULE") obs.Rule = ParseRRule(p.Value ?? "", ctx, "time zone");
+                else if (p.Name == "RDATE")
+                {
+                    foreach (string part in (p.Value ?? "").Split(','))
+                    {
+                        DateTime wall;
+                        string digits = part.Trim();
+                        if (digits.EndsWith("Z", StringComparison.OrdinalIgnoreCase)) digits = digits.Substring(0, digits.Length - 1);
+                        if (TryParseWallDigits(digits, out wall)) obs.RDates.Add(wall);
+                    }
+                }
+            }
+        }
+
+        static TimeSpan ParseUtcOffset(string value)
+        {
+            Match m = Regex.Match((value ?? "").Trim(), @"^([+-])(\d{2})(\d{2})(\d{2})?$");
+            if (!m.Success) return TimeSpan.Zero;
+            int hours = int.Parse(m.Groups[2].Value, CultureInfo.InvariantCulture);
+            int minutes = int.Parse(m.Groups[3].Value, CultureInfo.InvariantCulture);
+            int seconds = m.Groups[4].Success ? int.Parse(m.Groups[4].Value, CultureInfo.InvariantCulture) : 0;
+            var offset = new TimeSpan(hours, minutes, seconds);
+            return m.Groups[1].Value == "-" ? offset.Negate() : offset;
         }
 
         static void FinishEvent(RawEvent ev)
@@ -1082,6 +1437,8 @@ namespace Win7Note
             ev.Description = desc == null ? "" : UnescapeText(desc.Value ?? "").Trim();
             Prop loc = ev.First("LOCATION");
             ev.Location = loc == null ? "" : UnescapeText((loc.Value ?? "").Trim());
+            Prop conf = ev.First("X-GOOGLE-CONFERENCE");
+            ev.Conference = conf == null ? "" : (conf.Value ?? "").Trim();
             Prop status = ev.First("STATUS");
             ev.Status = status == null ? "" : (status.Value ?? "").Trim().ToUpperInvariant();
             ev.DtStart = ev.First("DTSTART");
