@@ -336,10 +336,12 @@ namespace Win7Note
                 }
                 files.Sort(StringComparer.OrdinalIgnoreCase);
                 foreach (string path in files)
+                {
                     var fileNode = new TreeNode(Path.GetFileName(path)) { Tag = new NodeInfo(path, false, false), ToolTipText = path };
                     fileNode.ImageIndex = fileNode.SelectedImageIndex =
                         Path.GetExtension(path).Equals(".txt", StringComparison.OrdinalIgnoreCase) ? TreeIcons.TextFile : TreeIcons.MarkdownFile;
                     node.Nodes.Add(fileNode);
+                }
             }
             catch (Exception ex)
             {

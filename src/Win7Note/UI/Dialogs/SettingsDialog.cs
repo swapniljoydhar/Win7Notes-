@@ -249,7 +249,7 @@ namespace Win7Note
                 dialog.ShowEffects = false;
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
-                    Font chosen = new Font(dialog.Font);
+                    Font chosen = new Font(dialog.Font.FontFamily.Name, dialog.Font.Size, dialog.Font.Style);
                     if (previewFont != null) previewFont.Dispose();
                     previewFont = chosen;
                     fontChosen = true;
