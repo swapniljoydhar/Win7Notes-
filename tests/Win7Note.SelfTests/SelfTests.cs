@@ -48,6 +48,9 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("First-run welcome file and close-to-tray default", TestFirstRunWelcome),
                 new KeyValuePair<string, Action>("Quick-open fuzzy finder", TestFileFinder),
                 new KeyValuePair<string, Action>("Palette v2 and toolbar/typewriter defaults", TestPaletteAndToolbarDefaults),
+                new KeyValuePair<string, Action>("TOC upgrades: setext, chapters, clean titles", TestTocUpgrades),
+                new KeyValuePair<string, Action>("Routine schedule maths and alarm due logic", TestRoutineScheduleLogic),
+                new KeyValuePair<string, Action>("Routine store round trip", TestRoutineStoreRoundTrip),
                 new KeyValuePair<string, Action>("120k words / 20 tabs stress and instant TOC jump", TestStress120k)
             };
             bool passed = true;
@@ -183,6 +186,7 @@ namespace Win7Note
                 Assert(restored.Settings.SprintMinutes == 25 && restored.Settings.WordTarget == 50000, "Novel defaults missing from restored settings");
                 Assert(restored.Settings.CloseToTray, "Close-to-tray must default on for this tray app");
                 Assert(restored.Settings.ShowToolbar && !restored.Settings.TypewriterMode, "Toolbar must default on and typewriter off after round trip");
+                Assert(restored.Settings.RemindersEnabled && restored.Settings.ReminderSound, "Reminder defaults must round trip");
                 string note = Path.Combine(directory, "note.md");
                 SessionStore.WriteAtomic(note, "first");
                 SessionStore.WriteAtomic(note, "second");
@@ -625,6 +629,84 @@ namespace Win7Note
             var settings = new AppSettings();
             Assert(settings.ShowToolbar && !settings.TypewriterMode, "Toolbar must default on, typewriter off");
             Assert(PathSafety.IsSkippedDirectory("node_modules") && PathSafety.IsSkippedDirectory(".git") && !PathSafety.IsSkippedDirectory("Characters"), "Skipped-directory helper misclassified a folder");
+        }
+
+        static void TestTocUpgrades()
+        {
+            string text =
+                "# My Novel\n\n" +
+                "Some intro.\n\n" +
+                "Chapter One\n\n" +
+                "It began quietly.\n\n" +
+                "Setting Sail\n" +
+                "------------\n\n" +
+                "## The **Storm** [At Sea](https://example.com)\n\n" +
+                "```\n# NotAHeading\n```\n\n" +
+                "Part Two\n\n" +
+                "---\n\n" +
+                "Chapter one was when everything changed.\n";
+            List<TocEntry> entries = TocParser.Parse(text);
+            Assert(entries.Count == 5, "Expected 5 headings (title, chapter, setext, storm, part), got " + entries.Count + ": " + string.Join(" | ", entries.ConvertAll(delegate(TocEntry e) { return e.Title; })));
+            Assert(entries[0].Level == 1 && entries[0].Title == "My Novel", "ATX H1 misparsed");
+            Assert(entries[1].Style == "chapter" && entries[1].Level == 2 && entries[1].Title == "Chapter One", "Standalone Chapter line must be a level-2 heading");
+            Assert(entries[2].Style == "setext" && entries[2].Level == 2 && entries[2].Title == "Setting Sail", "Setext (--- underline) must be a level-2 heading");
+            Assert(entries[3].Level == 2 && entries[3].Title == "The Storm At Sea", "Heading titles must be cleaned of inline markdown, got: " + entries[3].Title);
+            Assert(entries[4].Style == "part" && entries[4].Level == 1 && entries[4].Title == "Part Two", "Standalone Part line must be a level-1 heading");
+            foreach (TocEntry e in entries) Assert(e.Title != "NotAHeading", "Fenced code must not produce headings");
+
+            List<TocEntry> setext1 = TocParser.Parse("Big Title\n=========\n\nBody\n");
+            Assert(setext1.Count == 1 && setext1[0].Level == 1 && setext1[0].Title == "Big Title", "=== underline must be a level-1 heading");
+            Assert(TocParser.Parse("Just prose.\n\n---\n\nMore prose.\n").Count == 0, "A --- after a blank line is a rule, not a heading");
+            Assert(TocParser.CleanTitle("**Bold** [[Target|Shown]] `code`") == "Bold Shown code", "CleanTitle must strip emphasis/wiki/code markers");
+        }
+
+        static void TestRoutineScheduleLogic()
+        {
+            var daily = new RoutineItem { Title = "Morning pages", Kind = "daily", Minutes = 8 * 60, ReminderLeadMinutes = 10, Enabled = true };
+            Assert(RoutineSchedule.OccursOn(daily, new DateTime(2027, 1, 1)), "Daily routine must occur every day");
+            Assert(RoutineSchedule.FireTime(daily, new DateTime(2027, 1, 1, 8, 0, 0)) == new DateTime(2027, 1, 1, 7, 50, 0), "Alarm must fire lead minutes before the start");
+            Assert(RoutineSchedule.DueAlarmKey(daily, new DateTime(2027, 1, 1, 7, 49, 0)) == null, "Alarm must not fire before its lead time");
+            string key = RoutineSchedule.DueAlarmKey(daily, new DateTime(2027, 1, 1, 7, 50, 0));
+            Assert(key == RoutineSchedule.AlarmKey(daily, new DateTime(2027, 1, 1, 8, 0, 0)), "Alarm must come due exactly at fire time");
+            daily.FiredKeys.Add(key);
+            Assert(RoutineSchedule.DueAlarmKey(daily, new DateTime(2027, 1, 1, 7, 55, 0)) == null, "A fired alarm must not re-ring");
+
+            var monday = new RoutineItem { Title = "Evening drafting", Kind = "weekly", DaysMask = RoutineSchedule.MaskFor(DayOfWeek.Monday), Minutes = 19 * 60, ReminderLeadMinutes = 15, Enabled = true };
+            Assert(RoutineSchedule.OccursOn(monday, new DateTime(2027, 1, 4)), "Weekly routine must occur on its weekday (2027-01-04 is a Monday)");
+            Assert(!RoutineSchedule.OccursOn(monday, new DateTime(2027, 1, 5)), "Weekly routine must not occur on other weekdays");
+            Assert(RoutineSchedule.NextOccurrence(monday, new DateTime(2027, 1, 4, 20, 0, 0)) == new DateTime(2027, 1, 11, 19, 0, 0), "Next weekly occurrence must roll to the following week");
+
+            var once = new RoutineItem { Title = "Launch day", Kind = "once", Date = "2027-02-14", Minutes = -1, ReminderLeadMinutes = 60, Enabled = true };
+            Assert(RoutineSchedule.NextOccurrence(once, new DateTime(2027, 1, 1)) == new DateTime(2027, 2, 14, 9, 0, 0), "All-day once occurrences start at 09:00 for alarm purposes");
+            Assert(RoutineSchedule.NextOccurrence(once, new DateTime(2027, 2, 15)) == null, "A past once occurrence must have no next date");
+            Assert(RoutineSchedule.FormatWhen(new DateTime(2027, 1, 1, 19, 0, 0), new DateTime(2027, 1, 1, 8, 0, 0)) == "today 19:00", "FormatWhen must label today");
+            Assert(RoutineSchedule.LeadLabel(1440) == "1 day before" && RoutineSchedule.LeadLabel(-1) == "No reminder", "Lead labels misformatted");
+            monday.MarkDone(new DateTime(2027, 1, 4), true);
+            Assert(RoutineSchedule.DueAlarmKey(monday, new DateTime(2027, 1, 4, 18, 45, 0)) == null, "A completed occurrence must not ring");
+        }
+
+        static void TestRoutineStoreRoundTrip()
+        {
+            string root = TempDirectory("routines");
+            try
+            {
+                var items = new List<RoutineItem>
+                {
+                    new RoutineItem { Title = "Evening drafting", Kind = "daily", Minutes = 19 * 60, ReminderLeadMinutes = 15 },
+                    new RoutineItem { Title = "Dentist", Kind = "once", Date = "2027-03-03", Minutes = 10 * 60, ReminderLeadMinutes = 1440 }
+                };
+                items[0].MarkDone(new DateTime(2027, 1, 1), true);
+                RoutineStore.Save(root, items);
+                List<RoutineItem> loaded = RoutineStore.Load(root);
+                Assert(loaded.Count == 2, "Routine store must round trip both items, got " + loaded.Count);
+                Assert(loaded[0].Title == "Evening drafting" && loaded[0].Minutes == 19 * 60 && loaded[0].IsDone(new DateTime(2027, 1, 1)), "Daily routine fields/done state did not round trip");
+                Assert(loaded[1].Kind == "once" && loaded[1].Date == "2027-03-03" && loaded[1].ReminderLeadMinutes == 1440, "Once routine fields did not round trip");
+                Assert(RoutineStore.Load(Path.Combine(root, "missing")).Count == 0, "Missing routines file must load as empty");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
         }
 
         static void TestFirstRunWelcome()

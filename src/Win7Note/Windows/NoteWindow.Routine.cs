@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using System.Windows.Forms;
+
+namespace Win7Note
+{
+    // Calendar/routine engine: loads the routines file, polls for due alarms on a
+    // timer, rings them (popup + tray balloon + optional sound), and tracks the
+    // next session for the status bar.
+    public sealed partial class NoteWindow
+    {
+        readonly List<RoutineItem> routines = new List<RoutineItem>();
+        readonly Dictionary<string, DateTime> snoozedAlarms = new Dictionary<string, DateTime>();
+        Timer routineTimer;
+        ReminderDialog activeReminder;
+        string nextStatusCacheText = "";
+        DateTime nextStatusCacheAt = DateTime.MinValue;
+
+        void InitRoutines()
+        {
+            try { routines.Clear(); routines.AddRange(RoutineStore.Load(dataDirectory)); } catch { }
+            routineTimer = new Timer { Interval = 15000 };
+            routineTimer.Tick += delegate { CheckRoutineAlarms(); };
+            routineTimer.Start();
+        }
+
+        void PersistRoutines()
+        {
+            try { RoutineStore.Save(dataDirectory, routines); } catch { }
+            nextStatusCacheAt = DateTime.MinValue;
+        }
+
+        void OpenCalendar()
+        {
+            if (!Visible) ShowMainWindow();
+            using (var dialog = new CalendarDialog(routines, palette, PersistRoutines))
+                dialog.ShowDialog(this);
+            nextStatusCacheAt = DateTime.MinValue;
+            UpdateStatus();
+        }
+
+        void CheckRoutineAlarms()
+        {
+            if (settings == null || !settings.RemindersEnabled) return;
+            if (activeReminder != null) return;
+            DateTime now = DateTime.Now;
+            foreach (RoutineItem item in routines)
+            {
+                string key = RoutineSchedule.DueAlarmKey(item, now);
+                if (key == null) continue;
+                DateTime until;
+                if (snoozedAlarms.TryGetValue(key, out until) && until > now) continue;
+                FireAlarm(item, key, now);
+                break;
+            }
+        }
+
+        void FireAlarm(RoutineItem item, string key, DateTime now)
+        {
+            DateTime occurrence = RoutineSchedule.OccurrenceForKey(item, key);
+            if (item.FiredKeys == null) item.FiredKeys = new List<string>();
+            if (!item.FiredKeys.Contains(key)) item.FiredKeys.Add(key);
+            while (item.FiredKeys.Count > 500) item.FiredKeys.RemoveAt(0);
+            PersistRoutines();
+
+            if (trayIcon != null)
+            {
+                try { trayIcon.ShowBalloonTip(5000, "Win7Note reminder", item.Title, ToolTipIcon.Info); } catch { }
+            }
+
+            var dialog = new ReminderDialog(item, occurrence == DateTime.MinValue ? now : occurrence, settings.ReminderSound, palette);
+            activeReminder = dialog;
+            dialog.FormClosed += delegate(object sender, FormClosedEventArgs e)
+            {
+                string action = dialog.ResultAction;
+                activeReminder = null;
+                if (action == "done" && occurrence != DateTime.MinValue)
+                {
+                    item.MarkDone(occurrence, true);
+                    PersistRoutines();
+                }
+                else if (action == "snooze")
+                {
+                    snoozedAlarms[key] = DateTime.Now.AddMinutes(5);
+                }
+                dialog.Dispose();
+                nextStatusCacheAt = DateTime.MinValue;
+                UpdateStatus();
+                CheckRoutineAlarms();
+            };
+            dialog.Show(this);
+        }
+
+        // Cached (30 s) "next session" readout for the status bar.
+        string UpdateNextRoutineStatus(bool force)
+        {
+            DateTime now = DateTime.Now;
+            if (!force && nextStatusCacheAt != DateTime.MinValue && (now - nextStatusCacheAt).TotalSeconds < 30)
+                return nextStatusCacheText;
+            string text = "";
+            if (settings != null && settings.RemindersEnabled)
+            {
+                DateTime? when;
+                RoutineItem nextItem = RoutineSchedule.NextItem(routines, now, out when);
+                if (nextItem != null && when.HasValue)
+                    text = "Next: " + nextItem.Title + " · " + RoutineSchedule.FormatWhen(when.Value, now);
+            }
+            nextStatusCacheText = text;
+            nextStatusCacheAt = now;
+            return text;
+        }
+
+        void JumpToHeadingPalette()
+        {
+            if (tocEntries == null || tocEntries.Count == 0)
+            {
+                ShowStatusMessage("No headings in this document yet — add # Title lines (or Chapter lines) first.");
+                return;
+            }
+            using (var dialog = new JumpToHeadingDialog(tocEntries, palette))
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+                int index = dialog.SelectedEntryIndex;
+                if (index < 0 || index >= tocEntries.Count) return;
+                JumpToHeading(index);
+                if (documentViewOn) ScrollDocToEntry(index, false);
+            }
+        }
+    }
+}

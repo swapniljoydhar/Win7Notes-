@@ -199,19 +199,34 @@ namespace Win7Note
             tocEntries = TocParser.Parse(editor.Text);
             if (current != null) current.ParseLinks();
             UpdateBacklinks();
+            string filter = tocFilterBox == null ? "" : (tocFilterBox.Text ?? "").Trim();
             tocSync = true;
             tocList.BeginUpdate();
             tocList.Items.Clear();
-            foreach (TocEntry entry in tocEntries) tocList.Items.Add(entry);
+            int shown = 0;
+            foreach (TocEntry entry in tocEntries)
+            {
+                if (filter.Length == 0 || entry.Title.IndexOf(filter, StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    tocList.Items.Add(entry);
+                    shown++;
+                }
+            }
+            if (tocEntries.Count == 0) tocList.Items.Add("No headings yet — use # Title or Chapter lines");
+            else if (shown == 0) tocList.Items.Add("No headings match \"" + filter + "\"");
             tocList.EndUpdate();
             tocSync = false;
+            tocCurrentIndex = CurrentHeadingIndex(editor.SelectionStart);
             tocList.Invalidate();
         }
 
         void JumpToSelectedHeading()
         {
             if (tocSync || tocList.SelectedIndex < 0) return;
-            JumpToHeading(tocList.SelectedIndex);
+            TocEntry entry = tocList.SelectedItem as TocEntry;
+            if (entry == null) return;
+            int index = tocEntries.IndexOf(entry);
+            if (index >= 0) JumpToHeading(index);
         }
 
         internal int TocCount { get { return tocEntries == null ? 0 : tocEntries.Count; } }
@@ -241,10 +256,11 @@ namespace Win7Note
             string text = entry != null ? entry.Title : tocList.Items[e.Index].ToString();
             int level = entry == null ? 1 : Math.Max(1, entry.Level);
             int indent = 10 + (level - 1) * 11;
-            TextRenderer.DrawText(e.Graphics, text, tocList.Font,
+            bool isCurrent = entry != null && tocCurrentIndex >= 0 && tocCurrentIndex < tocEntries.Count && object.ReferenceEquals(entry, tocEntries[tocCurrentIndex]);
+            TextRenderer.DrawText(e.Graphics, text, isCurrent ? TocBoldFont() : tocList.Font,
                 new Rectangle(e.Bounds.X + indent, e.Bounds.Y, Math.Max(0, e.Bounds.Width - indent - 8), e.Bounds.Height),
                 palette.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
-            if (selected)
+            if (selected || isCurrent)
             {
                 using (var pen = new Pen(palette.Accent, 2f))
                     e.Graphics.DrawLine(pen, e.Bounds.Left + 1, e.Bounds.Top + 5, e.Bounds.Left + 1, e.Bounds.Bottom - 6);
@@ -370,6 +386,12 @@ namespace Win7Note
             SyncBarState();
             UpdateTargetStatus();
             UpdateSavedIndicator();
+            if (statusNext != null)
+            {
+                string nextText = UpdateNextRoutineStatus(false);
+                statusNext.Text = nextText;
+                statusNext.Visible = nextText.Length > 0;
+            }
             statusCounts.Visible = settings.ShowCounts;
             if (!settings.ShowCounts) return;
             int selStart = editor.SelectionStart;
@@ -489,6 +511,11 @@ namespace Win7Note
             }
             if (backlinksList != null) { backlinksList.BackColor = palette.Editor; backlinksList.ForeColor = palette.Text; }
             if (backlinksLabel != null) backlinksLabel.ApplyPalette(palette);
+            if (docView != null) { docView.BackColor = palette.Editor; docView.ForeColor = palette.Text; }
+            if (docOutline != null) { docOutline.BackColor = palette.Editor; docOutline.ForeColor = palette.Text; docOutline.Invalidate(); }
+            if (tocFilterBox != null) { tocFilterBox.BackColor = palette.Editor; tocFilterBox.ForeColor = palette.Text; }
+            if (statusNext != null) statusNext.ForeColor = palette.Muted;
+            if (documentViewOn) RenderDocumentView();
             if (tagsFilterBox != null) { tagsFilterBox.BackColor = palette.Editor; tagsFilterBox.ForeColor = palette.Text; }
             if (globalSearchBox != null) { globalSearchBox.BackColor = palette.Editor; globalSearchBox.ForeColor = palette.Text; }
             if (tagBox != null) { tagBox.BackColor = palette.Editor; tagBox.ForeColor = palette.Text; }

@@ -26,6 +26,8 @@ namespace Win7Note
         CheckBox toolbarBox;
         CheckBox closeToTrayBox;
         CheckBox startupBox;
+        CheckBox remindersBox;
+        CheckBox reminderSoundBox;
         Label folderLabel;
         string notesFolder;
         NumericUpDown wordTargetBox;
@@ -40,6 +42,8 @@ namespace Win7Note
         public bool ShowToolbarValue { get; private set; }
         public bool CloseToTrayValue { get; private set; }
         public bool StartWithWindowsValue { get; private set; }
+        public bool RemindersEnabledValue { get; private set; }
+        public bool ReminderSoundValue { get; private set; }
         public string NotesFolderValue { get; private set; }
         public int WordTargetValue { get; private set; }
         public int SprintMinutesValue { get; private set; }
@@ -155,6 +159,16 @@ namespace Win7Note
             windowBody.Controls.Add(startupBox);
             stack.Controls.Add(windowCard);
 
+            // --- Schedule & alarms ---
+            var scheduleCard = MakeCard();
+            var scheduleBody = MakeBody(scheduleCard);
+            scheduleBody.Controls.Add(MakeSectionTitle("Schedule & alarms"));
+            remindersBox = MakeCheck("Writing routine reminders (calendar alarms, even from the tray)", current.RemindersEnabled);
+            reminderSoundBox = MakeCheck("Play a sound with reminders", current.ReminderSound);
+            scheduleBody.Controls.Add(remindersBox);
+            scheduleBody.Controls.Add(reminderSoundBox);
+            stack.Controls.Add(scheduleCard);
+
             // --- Notes ---
             var notesCard = MakeCard();
             var notesBody = MakeBody(notesCard);
@@ -235,6 +249,8 @@ namespace Win7Note
             ShowToolbarValue = toolbarBox.Checked;
             CloseToTrayValue = closeToTrayBox.Checked;
             StartWithWindowsValue = startupBox.Checked;
+            RemindersEnabledValue = remindersBox.Checked;
+            ReminderSoundValue = reminderSoundBox.Checked;
             NotesFolderValue = notesFolder;
             WordTargetValue = (int)wordTargetBox.Value;
             SprintMinutesValue = SprintOptions[Math.Max(0, sprintBox.SelectedIndex)];

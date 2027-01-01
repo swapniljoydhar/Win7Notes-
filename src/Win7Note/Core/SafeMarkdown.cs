@@ -19,6 +19,8 @@ namespace Win7Note
         static readonly Regex OrderedItem = new Regex(@"^ {0,3}\d+[.)][ \t]+(.*)$", RegexOptions.Compiled);
         static readonly Regex Quote = new Regex(@"^ {0,3}>[ \t]?(.*)$", RegexOptions.Compiled);
         static readonly Regex HorizontalRule = new Regex(@"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$", RegexOptions.Compiled);
+        static readonly Regex SetextH1 = new Regex(@"^ {0,3}=+[ \t]*$", RegexOptions.Compiled);
+        static readonly Regex SetextH2 = new Regex(@"^ {0,3}-+[ \t]*$", RegexOptions.Compiled);
         static readonly Regex Fence = new Regex(@"^ {0,3}(`{3,}|~{3,})", RegexOptions.Compiled);
         static readonly Regex Bold = new Regex(@"\*\*(.+?)\*\*", RegexOptions.Compiled);
         static readonly Regex ItalicStar = new Regex(@"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", RegexOptions.Compiled);
@@ -86,6 +88,16 @@ namespace Win7Note
                         body.Append("<h").Append(level).Append(">")
                             .Append(Inline(heading.Groups[2].Value.Trim()))
                             .Append("</h").Append(level).Append(">\n");
+                        continue;
+                    }
+                    if (paragraph.Length > 0 && (SetextH1.IsMatch(line) || SetextH2.IsMatch(line)))
+                    {
+                        int setextLevel = SetextH1.IsMatch(line) ? 1 : 2;
+                        body.Append("<h").Append(setextLevel).Append(">")
+                            .Append(Inline(paragraph.ToString()))
+                            .Append("</h").Append(setextLevel).Append(">\n");
+                        paragraph.Length = 0;
+                        CloseList(body, ref listTag);
                         continue;
                     }
                     if (HorizontalRule.IsMatch(line))

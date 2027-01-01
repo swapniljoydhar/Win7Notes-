@@ -104,6 +104,8 @@ namespace Win7Note
             Add("Ctrl+Shift+B", "Back up notebooks folder");
             Add("Ctrl+W", "Close tab");
             Add("Ctrl+Tab / Ctrl+Shift+Tab", "Next / previous tab");
+            Add("Ctrl+J", "Jump to heading (fuzzy, in this document)");
+            Add("Ctrl+Shift+C", "Calendar & routine schedule");
             Add("Ctrl+Shift+P", "Pin / unpin tab");
             Add("Ctrl+Shift+N", "New note in selected folder");
             Add("Ctrl+Z / Ctrl+Y", "Undo / redo");
@@ -114,7 +116,7 @@ namespace Win7Note
             Add("F3 / Shift+F3", "Next / previous match");
             Add("Ctrl+G", "Global search (sidebar)");
             Add("F7", "Spell check");
-            Add("F9", "Markdown preview");
+            Add("F9", "Document view (rendered) / back to editing");
             Add("Ctrl+T", "Tags editor");
             Add("Ctrl+B", "Toggle sidebar");
             Add("Ctrl+Shift+F", "Focus mode (hide sidebar)");

@@ -36,6 +36,9 @@ namespace Win7Note
         ToolStripStatusLabel statusPath;
         ToolStripStatusLabel statusCounts;
         ToolStripStatusLabel statusSaved;
+        ToolStripStatusLabel statusNext;
+        TextBox tocFilterBox;
+        int tocCurrentIndex = -1;
         ContextMenuStrip treeMenu;
         Timer sessionTimer;
         Timer tocTimer;
@@ -73,6 +76,7 @@ namespace Win7Note
         ToolStripMenuItem closeToTrayItem;
         ToolStripMenuItem toolbarItem;
         ToolStripMenuItem typewriterItem;
+        ToolStripMenuItem documentViewItem;
 
         ToolStrip toolbar;
         ToolStripButton toolbarZenButton;
@@ -155,6 +159,7 @@ namespace Win7Note
             statusTimer.Start();
             statusMessageTimer = new Timer { Interval = 4000 };
             statusMessageTimer.Tick += delegate { statusMessageTimer.Stop(); UpdateTitleAndStatus(); };
+            InitRoutines();
             Program.EmergencySave = () => SaveSessionSafely();
             UpdateTitleAndStatus();
 
@@ -231,7 +236,9 @@ namespace Win7Note
             statusTarget.Click += delegate { PromptWordTarget(); };
             statusSprint = new ToolStripStatusLabel { IsLink = true, Text = "", AutoToolTip = true, Padding = new Padding(0, 0, 2, 0) };
             statusSprint.Click += delegate { ToggleSprint(); };
-            status.Items.AddRange(new ToolStripItem[] { statusPath, statusSaved, statusCounts, statusTarget, statusSprint });
+            statusNext = new ToolStripStatusLabel { IsLink = true, Text = "", AutoToolTip = true, Padding = new Padding(0, 0, 12, 0), Visible = false };
+            statusNext.Click += delegate { OpenCalendar(); };
+            status.Items.AddRange(new ToolStripItem[] { statusPath, statusSaved, statusCounts, statusTarget, statusNext, statusSprint });
             statusPath.Click += delegate { OpenCurrentInExplorer(); };
             status.MouseUp += delegate(object sender, MouseEventArgs e)
             {
@@ -299,7 +306,11 @@ namespace Win7Note
                 if (e.Button != MouseButtons.Left) return;
                 int index = tocList.IndexFromPoint(e.Location);
                 // Re-clicking the already selected heading jumps again (e.g. after scrolling away).
-                if (index >= 0 && index == tocList.SelectedIndex) JumpToHeading(index);
+                if (index >= 0 && index == tocList.SelectedIndex)
+                {
+                    TocEntry clicked = tocList.Items[index] as TocEntry;
+                    if (clicked != null) { int at = tocEntries.IndexOf(clicked); if (at >= 0) JumpToHeading(at); }
+                }
             };
 
             // Sidebar: Panel1 = files tree with search + tag filter on top
@@ -310,6 +321,12 @@ namespace Win7Note
             // Sidebar: Panel2 = TOC + backlinks
             sideSplit.Panel2.Controls.Add(backlinksPanel);
             sideSplit.Panel2.Controls.Add(tocList);
+            var tocFilterPanel = new Panel { Dock = DockStyle.Top, Height = 34, Padding = new Padding(10, 4, 10, 5) };
+            tocFilterBox = new TextBox { Dock = DockStyle.Fill, AccessibleName = "Filter headings" };
+            tocFilterBox.HandleCreated += delegate { SendMessageText(tocFilterBox.Handle, EM_SETCUEBANNER, (IntPtr)1, "Filter headings…"); };
+            tocFilterBox.TextChanged += delegate { RefreshToc(); };
+            tocFilterPanel.Controls.Add(UIHelpers.FrameInput(tocFilterBox, palette, new Padding(6, 4, 4, 4)));
+            sideSplit.Panel2.Controls.Add(tocFilterPanel);
             sideSplit.Panel2.Controls.Add(new SectionHeader(palette) { Text = "Document outline", Dock = DockStyle.Top });
             mainSplit.Panel1.Controls.Add(sideSplit);
             mainSplit.Paint += delegate(object sender, PaintEventArgs e) { PaintSplitter(mainSplit, e); };
@@ -349,6 +366,7 @@ namespace Win7Note
                     sessionDirty = true;
                 }
                 if (settings.TypewriterMode && !loadingEditor) CenterCaretLine();
+                if (!loadingEditor) UpdateTocCurrent();
                 RestartTimer(statusTimer);
             };
             editor.KeyPress += EditorKeyPress;
@@ -362,6 +380,8 @@ namespace Win7Note
             };
             editor.MouseDoubleClick += EditorMouseDoubleClick;
             editorHost.Controls.Add(editor);
+            BuildDocumentView();
+            editorHost.Controls.Add(documentHost);
 
             mainSplit.Panel2.Controls.Add(editorHost);
             mainSplit.Panel2.Controls.Add(findPanel);
@@ -396,6 +416,8 @@ namespace Win7Note
             "Open the Novel menu for beat-sheet templates (3-Act, Save the Cat, 7-Point, Hero's Journey, Romance, Mystery), character sheets, the 5-pass revision checklist, and one-click backup. Set a word target and run a 10–60 minute sprint from the status bar.\n\n" +
             "## Finding things\n" +
             "Ctrl+P quick-opens any note in your notebooks by fuzzy name — type a few letters, Enter opens, a new name creates the note. The toolbar under the menu holds New / Open / Save / Quick Open / Find / Templates / Preview / Zen / Settings. View > Typewriter mode keeps the current line centred while you write.\n\n" +
+            "## Outline, document view and schedule\n" +
+            "The sidebar outline recognises # headings, underlined titles, and standalone Chapter/Part lines — click any entry (or press Ctrl+J) to jump there, and the entry you are writing under stays highlighted. Press F9 for a rendered document view, like a word processor, with its own clickable outline. Novel > Calendar & routine (Ctrl+Shift+C) keeps your writing appointments — set a time and how early to be reminded, and alarms ring even while Win7Note sits in the tray.\n\n" +
             "## Editing and privacy\n" +
             "Ctrl+F finds, Ctrl+H replaces, F7 checks spelling, F9 previews Markdown. Ctrl+Shift+H blurs the screen (or press H when the editor is not focused); press H or Esc to return.\n";
 
@@ -789,6 +811,9 @@ namespace Win7Note
             if (tocTimer != null) { tocTimer.Stop(); tocTimer.Dispose(); }
             if (statusTimer != null) { statusTimer.Stop(); statusTimer.Dispose(); }
             if (sprintTimer != null) { sprintTimer.Stop(); sprintTimer.Dispose(); }
+            if (routineTimer != null) { routineTimer.Stop(); routineTimer.Dispose(); routineTimer = null; }
+            if (activeReminder != null) { activeReminder.Close(); activeReminder = null; }
+            DisposeDocumentViewFonts();
             if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); trayIcon = null; }
             if (floatingBar != null) { floatingBar.Dispose(); floatingBar = null; }
             if (privacySnapshot != null) { privacySnapshot.Dispose(); privacySnapshot = null; }

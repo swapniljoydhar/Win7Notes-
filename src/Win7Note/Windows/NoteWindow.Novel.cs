@@ -267,11 +267,6 @@ namespace Win7Note
             }
         }
 
-        void ShowMarkdownPreview()
-        {
-            if (current == null) return;
-            using (var dialog = new MarkdownPreviewDialog(current.Title, current.Text ?? "")) dialog.ShowDialog(this);
-        }
 
         void RunBackupNow()
         {

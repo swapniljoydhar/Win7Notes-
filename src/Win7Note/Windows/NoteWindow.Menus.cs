@@ -79,6 +79,7 @@ namespace Win7Note
             tools.DropDownItems.Add(autoCorrectItem);
             tools.DropDownItems.Add(new ToolStripSeparator());
             tools.DropDownItems.Add(Item("&Settings...", Keys.Control | Keys.Oemcomma, delegate { ShowSettings(); }));
+            tools.DropDownItems.Add(Item("&Jump to heading...", Keys.Control | Keys.J, delegate { JumpToHeadingPalette(); }));
             tools.DropDownItems.Add(Item("&Font and size...", Keys.None, delegate { ChooseFont(); }));
             tools.DropDownItems.Add(Item("&Increase font size", Keys.Control | Keys.Oemplus, delegate { AdjustFont(1f); }));
             tools.DropDownItems.Add(Item("&Decrease font size", Keys.Control | Keys.OemMinus, delegate { AdjustFont(-1f); }));
@@ -94,6 +95,7 @@ namespace Win7Note
             novel.DropDownItems.Add(templates);
             novel.DropDownItems.Add(new ToolStripSeparator());
             novel.DropDownItems.Add(Item("&Revision checklist (5 passes)...", Keys.None, delegate { OpenRevisionChecklist(); }));
+            novel.DropDownItems.Add(Item("&Calendar & routine...", Keys.Control | Keys.Shift | Keys.C, delegate { OpenCalendar(); }));
             novel.DropDownItems.Add(Item("Set &word target...", Keys.None, delegate { PromptWordTarget(); }));
             novel.DropDownItems.Add(new ToolStripSeparator());
             novel.DropDownItems.Add(Item("Start / &pause sprint", Keys.None, delegate { ToggleSprint(); }));
@@ -191,7 +193,8 @@ namespace Win7Note
             zenModeItem = Item("&Zen mode (fullscreen minimal)", Keys.Control | Keys.Shift | Keys.Z, delegate { ToggleZenMode(); });
             view.DropDownItems.Add(zenModeItem);
             view.DropDownItems.Add(new ToolStripSeparator());
-            view.DropDownItems.Add(Item("Markdown &preview", Keys.F9, delegate { ShowMarkdownPreview(); }));
+            documentViewItem = Item("&Document view (rendered)", Keys.F9, delegate { ToggleDocumentView(); });
+            view.DropDownItems.Add(documentViewItem);
             view.DropDownItems.Add(Item("&Privacy blur", Keys.Control | Keys.Shift | Keys.H, delegate { TogglePrivacyBlur(); }));
 
             var window = new ToolStripMenuItem("&Window");
@@ -326,7 +329,8 @@ namespace Win7Note
             }
             toolbar.Items.Add(templatesButton);
             toolbar.Items.Add(new ToolStripSeparator());
-            AddToolbarButton("Preview", "Markdown preview (F9)", delegate { ShowMarkdownPreview(); });
+            AddToolbarButton("Calendar", "Calendar & routine schedule (Ctrl+Shift+C)", delegate { OpenCalendar(); });
+            AddToolbarButton("Document", "Document view — rendered Markdown (F9)", delegate { ToggleDocumentView(); });
             toolbarZenButton = AddToolbarButton("Zen", "Zen mode — fullscreen minimal (Ctrl+Shift+Z)", delegate { ToggleZenMode(); });
             toolbar.Items.Add(new ToolStripSeparator());
             AddToolbarButton("Settings", "Settings (Ctrl+,)", delegate { ShowSettings(); });
@@ -379,6 +383,8 @@ namespace Win7Note
                 settings.AutoCorrect = dialog.AutoCorrectValue;
                 settings.ShowToolbar = dialog.ShowToolbarValue;
                 settings.CloseToTray = dialog.CloseToTrayValue;
+                settings.RemindersEnabled = dialog.RemindersEnabledValue;
+                settings.ReminderSound = dialog.ReminderSoundValue;
                 settings.WordTarget = dialog.WordTargetValue;
                 settings.SprintMinutes = SprintClock.ClampMinutes(dialog.SprintMinutesValue);
                 if (!string.IsNullOrWhiteSpace(dialog.NotesFolderValue)) settings.NotesFolder = dialog.NotesFolderValue;
@@ -406,7 +412,7 @@ namespace Win7Note
         static string VersionText()
         {
             var version = typeof(NoteWindow).Assembly.GetName().Version;
-            return version == null ? "2.1.0" : version.ToString();
+            return version == null ? "2.2.0" : version.ToString();
         }
 
     }

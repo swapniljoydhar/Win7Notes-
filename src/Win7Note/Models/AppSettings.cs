@@ -44,6 +44,8 @@ namespace Win7Note
         public bool TrayHintShown { get; set; }
         public bool ShowToolbar { get; set; }
         public bool TypewriterMode { get; set; }
+        public bool RemindersEnabled { get; set; }
+        public bool ReminderSound { get; set; }
 
         public AppSettings()
         {
@@ -82,6 +84,8 @@ namespace Win7Note
             TrayHintShown = false;
             ShowToolbar = true;
             TypewriterMode = false;
+            RemindersEnabled = true;
+            ReminderSound = true;
         }
     }
 }

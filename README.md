@@ -17,6 +17,9 @@ A lightweight, native Windows desktop app for novelists: a Win 7-style frameless
 - Native Windows spellcheck (F7), conservative autocorrect
 - Fast Find & Replace (Ctrl+F / Ctrl+H), Ctrl+P quick open, live word/char/selection counts, typewriter mode
 - Focus mode (Ctrl+Shift+F) and Zen mode (Ctrl+Shift+Z)
+- Clickable document outline — #, underlined and Chapter/Part headings, Ctrl+J fuzzy heading jump
+- Rendered document view (F9) that syncs with the editor caret
+- Calendar & routine scheduler with alarms (even from the tray) and a next-session status readout
 
 **3. Interactive TOC & Hybrid Organization**
 - Real nested `.md`/`.txt` folders on disk (Notebooks tree)
@@ -54,7 +57,9 @@ A lightweight, native Windows desktop app for novelists: a Win 7-style frameless
 | `Ctrl+Shift+Z` | Zen mode |
 | `Ctrl++` / `Ctrl+-` | Increase / Decrease font size |
 | `Ctrl+0` | Reset font size |
-| `F9` | Markdown preview |
+| `F9` | Document view (rendered) |
+| `Ctrl+J` | Jump to heading |
+| `Ctrl+Shift+C` | Calendar & routine |
 | `Ctrl+,` | Settings |
 | `H` (editor unfocused) / `Ctrl+Shift+H` | Toggle privacy blur |
 | `Esc` | Close dialogs/find/privacy blur |

@@ -47,7 +47,7 @@ namespace Win7Note
 
             var versionLabel = new Label
             {
-                Text = "Version " + (string.IsNullOrWhiteSpace(version) ? "2.1.0" : version),
+                Text = "Version " + (string.IsNullOrWhiteSpace(version) ? "2.2.0" : version),
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = this.palette.Accent,
                 AutoSize = true,
@@ -74,8 +74,9 @@ namespace Win7Note
                     "• Ctrl+P quick open across all your notebooks\r\n" +
                     "• Beat-sheet templates, character sheets, story bible\r\n" +
                     "• 5-pass revision checklist, word target & sprint timer\r\n" +
-                    "• One-click backup, privacy blur, safe Markdown preview (F9)\r\n" +
-                    "• Light / Dark / System themes, native spellcheck (F7)",
+                    "• Rendered document view (F9) with clickable outline, Ctrl+J heading jump\r\n" +
+                    "• Calendar & routines with alarms for your writing schedule\r\n" +
+                    "• One-click backup, privacy blur, light/dark themes, spellcheck (F7)",
                 ForeColor = this.palette.Text,
                 Location = new Point(24, 152),
                 Size = new Size(472, 158),
