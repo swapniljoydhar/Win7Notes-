@@ -1,11 +1,10 @@
 # Build outputs
 bin/
 obj/
+dist/
 *.exe
 *.pdb
-
-# Release folder (built artifacts)
-Release/Win7Note.exe
+selftest.log
 
 # IDE files
 .vs/

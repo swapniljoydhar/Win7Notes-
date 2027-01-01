@@ -1,0 +1,167 @@
+# Win7Note — Lean Writer's Gadget & TOC Notepad
+
+A lightweight, native Windows desktop app for novelists: a Win 7-style frameless desktop gadget + a TOC-driven tabbed Markdown notepad. Zero bloat, offline-first, crash-proof session recovery. Single `Win7Note.exe`, no runtime download beyond .NET Framework 4.7.2 (pre-installed on Windows 10/11).
+
+## Core Modes
+
+**1. Win 7 Desktop Gadget (Floating Bar)**
+- Frameless, desktop-pinned widget — snaps to screen edges, never steals focus (WS_EX_NOACTIVATE)
+- Toggleable always-on-top (pin button)
+- System-tray docking
+- One-click: New note, Show/Hide main window, Theme toggle, Menu, Hide to tray
+
+**2. Tabbed Writer's Notepad**
+- Multi-tab editing with drag-reorder, pinned tabs
+- Automatic unsaved-session restore on restart (crash-proof)
+- Light / Dark / System themes, custom fonts/sizes, word wrap
+- Native Windows spellcheck (F7), conservative autocorrect
+- Fast Find & Replace (Ctrl+F / Ctrl+H), live word/char/selection counts
+- Focus mode (Ctrl+Shift+F) and Zen mode (Ctrl+Shift+Z)
+
+**3. Interactive TOC & Hybrid Organization**
+- Real nested `.md`/`.txt` folders on disk (Notebooks tree)
+- `[[Wiki-Links]]` resolve to Character/Story-Bible notes — double-click to jump or create
+- `#tags` inline or via editor (Ctrl+T), tag filter in sidebar
+- Auto-generated clickable TOC from `#`, `##`, `###` headings — click to jump cursor
+
+**4. Lean Novel-Writing Tools (Novel menu)**
+- Beat-sheet templates: 3-Act, Save the Cat, 7-Point, Hero's Journey, Romance, Mystery
+- Character Sheet (asks for name → `[[Name]]` link target) and Story Bible
+- 5-pass Revision Checklist (Big Picture → Proofread), atomic JSON persistence
+- Status-bar Word Target (click to set) + 10–60 min Sprint Timer (right-click for presets)
+- `H` / `Esc` Privacy Blur overlay (or Ctrl+Shift+H anywhere)
+- One-click Backup → timestamped ZIP of notes + session + checklist
+
+## Keyboard Shortcuts
+
+| Shortcut | Action |
+|----------|--------|
+| `Ctrl+N` | New scratchpad |
+| `Ctrl+O` | Open note |
+| `Ctrl+S` / `Ctrl+Shift+S` | Save / Save as |
+| `Ctrl+Shift+A` | Save all |
+| `Ctrl+W` | Close tab |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / Previous tab |
+| `Ctrl+Shift+P` | Pin/unpin tab |
+| `Ctrl+F` / `Ctrl+H` | Find / Replace |
+| `F3` / `Shift+F3` | Next / Previous match |
+| `F7` | Spell check |
+| `Ctrl+G` | Global search (sidebar) |
+| `Ctrl+T` | Tags editor |
+| `Ctrl+B` | Toggle sidebar |
+| `Ctrl+Shift+F` | Focus mode |
+| `Ctrl+Shift+Z` | Zen mode |
+| `Ctrl++` / `Ctrl+-` | Increase / Decrease font size |
+| `Ctrl+0` | Reset font size |
+| `F9` | Markdown preview |
+| `H` (editor unfocused) / `Ctrl+Shift+H` | Toggle privacy blur |
+| `Esc` | Close dialogs/find/privacy blur |
+
+## Wiki Links & TOC
+
+Write `[[Character Name]]` anywhere. Double-click to follow — opens existing note, searches nested Notebooks folders, or creates a new note. Headings `#`, `##`, `###` auto-populate the Document Outline sidebar; click any entry to jump.
+
+## Themes
+
+- **Light** — Warm cream paper, walnut ink, amber accent
+- **Dark** — Warm charcoal, parchment editor, amber accent
+- **System** — Follows Windows "Choose your mode" setting
+
+## Behavior Notes
+
+- **First run** creates a real `Getting Started.md` in your notebooks folder (`Documents\Win7Notes` by default) and opens it. Delete it any time — it is not recreated once a session exists.
+- **Close button** minimizes to the tray (toggle under View → *Close button minimizes to tray*). A one-time tray hint explains where the app went; exit from the tray icon menu or File → Exit.
+- **Start with Windows** is opt-in via the tray menu — the app never registers itself silently.
+- **Second launch** (e.g. double-clicking a `.md` while Win7Note is running) hands the file to the running instance over a named pipe and shows its window.
+- The version shown in Help → About comes from the assembly version, which is defined once in `Directory.Build.props`.
+
+## Security & Data Integrity
+
+- **Atomic writes**: Every `.md`/`.txt` and session save uses temp-file + `File.Replace` with `.bak` fallback
+- **Path safety**: All file/folder ops confined to Notes root; reparse-point and reserved-name guarded
+- **Markdown preview**: HTML-encode-first renderer, allowlisted tags only, `http/https/mailto` URLs only, CSP meta
+- **No external deps**: Pure .NET Framework 4.7.2, single executable
+
+## Project Layout
+
+```
+Win7Note.sln                  solution (app + self-tests)
+Directory.Build.props         version + assembly identity (single source of truth)
+build.ps1 / build.cmd         canonical build: compile, test, stage dist\
+src\Win7Note\                 the app (SDK-style net472 WinForms)
+  Core\                       word count, tags, path safety, wiki links, TOC, safe Markdown, backup
+  Models\                     settings, session, documents, revision checklist model
+  Services\                   atomic session store, spellcheck COM adapter, startup registrar
+  Templates\                  novel beat-sheet / character / story-bible templates
+  UI\                         palette, tab strip, floating bar, dialogs, controls
+  Windows\                    NoteWindow partials: shell, menus, tray, files, editing, novel tools
+  Assets\                     icon + application manifest (embedded by the SDK build)
+tests\Win7Note.SelfTests\     self-test exe (session recovery, path safety, XSS, TOC, stress fixture)
+packaging\Install-Win7Note.ps1  per-user / all-users installer + uninstaller
+tools\CreateIcon.ps1          regenerates Assets\Win7Note.ico
+.github\workflows\build.yml   CI: build + self-tests on windows-latest, uploads the exe
+```
+
+## Tests
+
+The self-test project exercises session recovery, atomic writes, path safety, wiki-link resolution, tag parsing, the safe-Markdown XSS battery, templates, backups, and a stress fixture (20 tabs / 120k+ words / 140 TOC jumps) with timing bounds asserted in code — the test log prints measured numbers for your machine. Run it directly:
+
+```powershell
+.\tests\Win7Note.SelfTests\bin\Release\net472\Win7Note.SelfTests.exe selftest.log
+```
+
+Exit code 0 means all tests passed (the Windows spellchecker test reports SKIP when no dictionary is installed).
+
+## Installation
+
+Build first (stages `dist\Win7Note.exe` + installer), then:
+
+### Quick Install (Current User)
+```powershell
+.\dist\Install-Win7Note.ps1
+```
+
+### Install for All Users (Admin)
+```powershell
+# Run PowerShell as Administrator
+.\dist\Install-Win7Note.ps1 -AllUsers
+```
+
+The .md file association is **opt-in** (it changes the default editor for every `.md` file):
+
+```powershell
+.\dist\Install-Win7Note.ps1 -RegisterFileAssociation
+```
+
+### Uninstall
+```powershell
+.\dist\Install-Win7Note.ps1 -Uninstall
+# Or with -AllUsers if installed for all users. The installed copy in the
+# install folder also works via Add/Remove Programs.
+```
+
+## Requirements
+
+- Windows 10/11 (x64)
+- .NET Framework 4.7.2+ (pre-installed on Windows 10/11)
+
+## Build from Source
+
+Requires the .NET SDK (`dotnet`) **or** Visual Studio 2022 with MSBuild. The projects are SDK-style targeting .NET Framework 4.7.2 and pull reference assemblies from NuGet, so no targeting pack install is needed.
+
+```powershell
+.\build.ps1            # build Release + run self-tests + stage dist\
+.\build.cmd            # same, from cmd.exe
+```
+
+Or directly:
+
+```powershell
+dotnet build Win7Note.sln -c Release
+```
+
+Outputs: `src\Win7Note\bin\Release\net472\Win7Note.exe`.
+
+## License
+
+MIT License — see [LICENSE](LICENSE).
