@@ -92,6 +92,9 @@ namespace Win7Note
                 NoteTemplate captured = template;
                 templates.DropDownItems.Add(Item(captured.Name, Keys.None, delegate { CreateFromTemplate(captured); }));
             }
+            writerZoneItem = Item("&Writer's Zone", Keys.None, delegate { ToggleWriterZone(); });
+            writerZoneItem.Checked = settings.ShowWriterZone;
+            novel.DropDownItems.Add(writerZoneItem);
             novel.DropDownItems.Add(templates);
             novel.DropDownItems.Add(new ToolStripSeparator());
             novel.DropDownItems.Add(Item("&Revision checklist (5 passes)...", Keys.None, delegate { OpenRevisionChecklist(); }));
@@ -331,6 +334,7 @@ namespace Win7Note
             toolbar.Items.Add(new ToolStripSeparator());
             AddToolbarButton("Calendar", "Calendar & routine schedule (Ctrl+Shift+C)", delegate { OpenCalendar(); });
             AddToolbarButton("Document", "Document view — rendered Markdown (F9)", delegate { ToggleDocumentView(); });
+            AddToolbarButton("Writer's Zone", "Writer's Zone — sprint, word target, today's schedule and novel tools in one panel", delegate { ToggleWriterZone(); });
             toolbarZenButton = AddToolbarButton("Zen", "Zen mode — fullscreen minimal (Ctrl+Shift+Z)", delegate { ToggleZenMode(); });
             toolbar.Items.Add(new ToolStripSeparator());
             AddToolbarButton("Settings", "Settings (Ctrl+,)", delegate { ShowSettings(); });
@@ -412,7 +416,7 @@ namespace Win7Note
         static string VersionText()
         {
             var version = typeof(NoteWindow).Assembly.GetName().Version;
-            return version == null ? "2.2.0" : version.ToString();
+            return version == null ? "2.3.0" : version.ToString();
         }
 
     }

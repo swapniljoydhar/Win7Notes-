@@ -46,6 +46,7 @@ namespace Win7Note
         public bool TypewriterMode { get; set; }
         public bool RemindersEnabled { get; set; }
         public bool ReminderSound { get; set; }
+        public bool ShowWriterZone { get; set; }
 
         public AppSettings()
         {
@@ -86,6 +87,7 @@ namespace Win7Note
             TypewriterMode = false;
             RemindersEnabled = true;
             ReminderSound = true;
+            ShowWriterZone = false;
         }
     }
 }

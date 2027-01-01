@@ -22,12 +22,14 @@ namespace Win7Note
             routineTimer = new Timer { Interval = 15000 };
             routineTimer.Tick += delegate { CheckRoutineAlarms(); };
             routineTimer.Start();
+            RefreshWriterZoneAgenda();
         }
 
         void PersistRoutines()
         {
             try { RoutineStore.Save(dataDirectory, routines); } catch { }
             nextStatusCacheAt = DateTime.MinValue;
+            RefreshWriterZoneAgenda();
         }
 
         void OpenCalendar()
@@ -35,6 +37,7 @@ namespace Win7Note
             if (!Visible) ShowMainWindow();
             using (var dialog = new CalendarDialog(routines, palette, PersistRoutines))
                 dialog.ShowDialog(this);
+            RefreshWriterZoneAgenda();
             nextStatusCacheAt = DateTime.MinValue;
             UpdateStatus();
         }

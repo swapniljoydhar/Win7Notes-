@@ -47,7 +47,7 @@ namespace Win7Note
 
             var versionLabel = new Label
             {
-                Text = "Version " + (string.IsNullOrWhiteSpace(version) ? "2.2.0" : version),
+                Text = "Version " + (string.IsNullOrWhiteSpace(version) ? "2.3.0" : version),
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = this.palette.Accent,
                 AutoSize = true,

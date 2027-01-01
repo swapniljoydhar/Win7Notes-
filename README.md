@@ -20,6 +20,7 @@ A lightweight, native Windows desktop app for novelists: a Win 7-style frameless
 - Clickable document outline — #, underlined and Chapter/Part headings, Ctrl+J fuzzy heading jump
 - Rendered document view (F9) that syncs with the editor caret
 - Calendar & routine scheduler with alarms (even from the tray) and a next-session status readout
+- Writer's Zone panel — sprint timer, word target, today's agenda and novel tools together, live while you write
 
 **3. Interactive TOC & Hybrid Organization**
 - Real nested `.md`/`.txt` folders on disk (Notebooks tree)

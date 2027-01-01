@@ -516,6 +516,7 @@ namespace Win7Note
             if (tocFilterBox != null) { tocFilterBox.BackColor = palette.Editor; tocFilterBox.ForeColor = palette.Text; }
             if (statusNext != null) statusNext.ForeColor = palette.Muted;
             if (documentViewOn) RenderDocumentView();
+            if (writerZonePanel != null) BuildWriterZoneContent();
             if (tagsFilterBox != null) { tagsFilterBox.BackColor = palette.Editor; tagsFilterBox.ForeColor = palette.Text; }
             if (globalSearchBox != null) { globalSearchBox.BackColor = palette.Editor; globalSearchBox.ForeColor = palette.Text; }
             if (tagBox != null) { tagBox.BackColor = palette.Editor; tagBox.ForeColor = palette.Text; }

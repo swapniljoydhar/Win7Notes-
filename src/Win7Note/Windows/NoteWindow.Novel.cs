@@ -121,6 +121,7 @@ namespace Win7Note
                 statusTarget.Text = words.ToString("N0") + " / " + target.ToString("N0") + " words · " + percent + "%";
                 statusTarget.ToolTipText = "Progress toward your " + target.ToString("N0") + "-word target. Click to change it.";
             }
+            RefreshWriterZoneTarget();
         }
 
         void UpdateSprintLabel()
@@ -132,6 +133,7 @@ namespace Win7Note
             else statusSprint.Text = "Sprint " + SprintClock.Format(SprintClock.ClampMinutes(settings == null ? 25 : settings.SprintMinutes) * 60);
             statusSprint.ToolTipText = "Click to start or pause. Right-click to choose 10–60 minutes.";
             if (palette != null) statusSprint.LinkColor = sprintRunning ? palette.Accent : palette.Text;
+            RefreshWriterZoneSprint();
         }
 
         bool ToggleSprint()

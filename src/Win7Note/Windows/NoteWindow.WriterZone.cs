@@ -1,0 +1,518 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Windows.Forms;
+
+namespace Win7Note
+{
+    // Writer's Zone: one dockable panel beside the editor that gathers the scattered
+    // writing tools — sprint timer, word target, today's routine agenda (with the
+    // next session up) and the Novel tools — with live progress while you write.
+    public sealed partial class NoteWindow
+    {
+        sealed class ZoneAgendaRow
+        {
+            public RoutineItem Item;
+            public DateTime Occurrence;
+            public bool Done;
+        }
+
+        static readonly int[] SprintChoices = { 10, 15, 20, 25, 30, 40, 45, 60 };
+
+        Panel writerZonePanel;
+        FlowLayoutPanel writerZoneStack;
+        Label zoneSprintTime;
+        Label zoneSprintState;
+        ProgressBar zoneSprintBar;
+        Button zoneSprintToggle;
+        ComboBox zoneSprintLength;
+        bool zoneSyncing;
+        Label zoneTargetText;
+        ProgressBar zoneTargetBar;
+        Label zoneTodayLabel;
+        Label zoneNextLabel;
+        ListBox zoneAgenda;
+        readonly List<ZoneAgendaRow> zoneRows = new List<ZoneAgendaRow>();
+        Font zoneAgendaTimeFont;
+
+        void BuildWriterZone()
+        {
+            writerZonePanel = new Panel
+            {
+                Dock = DockStyle.Right,
+                Width = 292,
+                BackColor = palette.Panel,
+                Visible = settings != null && settings.ShowWriterZone
+            };
+
+            var header = new Panel { Dock = DockStyle.Top, Height = 34, BackColor = palette.Panel };
+            var title = new Label
+            {
+                Text = "Writer's Zone",
+                Font = new Font("Georgia", 12f, FontStyle.Bold),
+                ForeColor = palette.Text,
+                AutoSize = true,
+                Location = new Point(10, 7)
+            };
+            header.Controls.Add(title);
+            var close = new Button
+            {
+                Text = "×",
+                FlatStyle = FlatStyle.Flat,
+                Width = 28,
+                Height = 24,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right,
+                Location = new Point(writerZonePanel.Width - 36, 5)
+            };
+            close.FlatAppearance.BorderColor = palette.Border;
+            close.FlatAppearance.MouseOverBackColor = palette.Hover;
+            close.FlatAppearance.MouseDownBackColor = palette.Selected;
+            close.BackColor = palette.Panel;
+            close.ForeColor = palette.Text;
+            close.Click += delegate { SetWriterZoneVisible(false); };
+            header.Controls.Add(close);
+            writerZonePanel.Controls.Add(header);
+
+            var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = palette.Panel, Padding = new Padding(10, 10, 6, 10) };
+            writerZoneStack = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                BackColor = palette.Panel
+            };
+            scroll.Controls.Add(writerZoneStack);
+            writerZonePanel.Controls.Add(scroll);
+
+            BuildWriterZoneContent();
+        }
+
+        void ToggleWriterZone()
+        {
+            SetWriterZoneVisible(settings == null || !settings.ShowWriterZone);
+        }
+
+        void SetWriterZoneVisible(bool on)
+        {
+            if (settings != null) settings.ShowWriterZone = on;
+            if (writerZonePanel != null) writerZonePanel.Visible = on;
+            if (writerZoneItem != null) writerZoneItem.Checked = on;
+            sessionDirty = true;
+            if (on) RefreshWriterZone();
+        }
+
+        void RefreshWriterZone()
+        {
+            RefreshWriterZoneSprint();
+            RefreshWriterZoneTarget();
+            RefreshWriterZoneAgenda();
+        }
+
+        Panel MakeZoneCard(string title, out FlowLayoutPanel body)
+        {
+            var card = new Panel
+            {
+                Width = 264,
+                Height = 10,
+                BackColor = palette.Editor,
+                Margin = new Padding(0, 0, 0, 10),
+                Padding = new Padding(0)
+            };
+            body = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(12),
+                BackColor = palette.Editor
+            };
+            body.Controls.Add(new Label
+            {
+                Text = title,
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = palette.Accent,
+                AutoSize = true,
+                Margin = new Padding(0, 2, 0, 8)
+            });
+            card.Controls.Add(body);
+            return card;
+        }
+
+        Button MakeZoneButton(string text, bool primary)
+        {
+            var button = new Button
+            {
+                Text = text,
+                FlatStyle = FlatStyle.Flat,
+                Height = 28,
+                AutoSize = true,
+                Padding = new Padding(9, 0, 9, 0),
+                Margin = new Padding(0, 2, 6, 4)
+            };
+            button.FlatAppearance.BorderColor = palette.Border;
+            button.FlatAppearance.MouseOverBackColor = palette.Hover;
+            button.FlatAppearance.MouseDownBackColor = palette.Selected;
+            if (primary)
+            {
+                button.BackColor = palette.Accent;
+                button.ForeColor = palette.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
+                button.FlatAppearance.BorderColor = palette.Accent;
+            }
+            else
+            {
+                button.BackColor = palette.Panel;
+                button.ForeColor = palette.Text;
+            }
+            return button;
+        }
+
+        void BuildWriterZoneContent()
+        {
+            if (writerZoneStack == null || palette == null) return;
+            for (int i = writerZoneStack.Controls.Count - 1; i >= 0; i--)
+            {
+                Control card = writerZoneStack.Controls[i];
+                writerZoneStack.Controls.RemoveAt(i);
+                card.Dispose();
+            }
+            zoneRows.Clear();
+
+            // --- Sprint ---
+            FlowLayoutPanel sprintBody;
+            Panel sprintCard = MakeZoneCard("Sprint timer", out sprintBody);
+            zoneSprintTime = new Label
+            {
+                Text = "25:00",
+                Font = new Font("Georgia", 20f, FontStyle.Bold),
+                ForeColor = palette.Text,
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 2)
+            };
+            sprintBody.Controls.Add(zoneSprintTime);
+            zoneSprintState = new Label
+            {
+                Text = "Ready when you are.",
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = palette.Muted,
+                AutoSize = false,
+                Width = 240,
+                Height = 28,
+                Margin = new Padding(0, 0, 0, 6)
+            };
+            sprintBody.Controls.Add(zoneSprintState);
+            zoneSprintBar = new ProgressBar
+            {
+                Width = 240,
+                Height = 10,
+                Minimum = 0,
+                Maximum = 100,
+                Value = 0,
+                BackColor = palette.Panel,
+                ForeColor = palette.Accent,
+                Margin = new Padding(0, 0, 0, 8)
+            };
+            sprintBody.Controls.Add(zoneSprintBar);
+            var sprintRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = palette.Editor, Margin = new Padding(0, 0, 0, 6) };
+            zoneSprintToggle = MakeZoneButton("Start sprint", true);
+            zoneSprintToggle.Click += delegate { ToggleSprint(); };
+            var sprintReset = MakeZoneButton("Reset", false);
+            sprintReset.Click += delegate { ResetSprint(); };
+            sprintRow.Controls.Add(zoneSprintToggle);
+            sprintRow.Controls.Add(sprintReset);
+            sprintBody.Controls.Add(sprintRow);
+            var lengthRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = palette.Editor };
+            lengthRow.Controls.Add(new Label { Text = "Length", ForeColor = palette.Text, AutoSize = true, Margin = new Padding(0, 5, 8, 0) });
+            zoneSprintLength = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                Width = 110,
+                BackColor = palette.Editor,
+                ForeColor = palette.Text,
+                FlatStyle = FlatStyle.Flat
+            };
+            int lengthIndex = 3;
+            for (int i = 0; i < SprintChoices.Length; i++)
+            {
+                zoneSprintLength.Items.Add(SprintChoices[i] + " minutes");
+                if (settings != null && SprintChoices[i] == SprintClock.ClampMinutes(settings.SprintMinutes)) lengthIndex = i;
+            }
+            zoneSprintLength.SelectedIndex = lengthIndex;
+            zoneSprintLength.SelectedIndexChanged += delegate
+            {
+                if (zoneSyncing || zoneSprintLength.SelectedIndex < 0) return;
+                SetSprintMinutes(SprintChoices[zoneSprintLength.SelectedIndex]);
+            };
+            lengthRow.Controls.Add(zoneSprintLength);
+            sprintBody.Controls.Add(lengthRow);
+            writerZoneStack.Controls.Add(sprintCard);
+
+            // --- Word target ---
+            FlowLayoutPanel targetBody;
+            Panel targetCard = MakeZoneCard("Word target", out targetBody);
+            zoneTargetText = new Label
+            {
+                Text = "",
+                Font = new Font("Segoe UI", 9.5f, FontStyle.Bold),
+                ForeColor = palette.Text,
+                AutoSize = false,
+                Width = 240,
+                Height = 20,
+                Margin = new Padding(0, 0, 0, 4)
+            };
+            targetBody.Controls.Add(zoneTargetText);
+            zoneTargetBar = new ProgressBar
+            {
+                Width = 240,
+                Height = 10,
+                Minimum = 0,
+                Maximum = 100,
+                Value = 0,
+                BackColor = palette.Panel,
+                ForeColor = palette.Accent,
+                Margin = new Padding(0, 0, 0, 8)
+            };
+            targetBody.Controls.Add(zoneTargetBar);
+            var targetButton = MakeZoneButton("Set word target…", false);
+            targetButton.Click += delegate { PromptWordTarget(); };
+            targetBody.Controls.Add(targetButton);
+            writerZoneStack.Controls.Add(targetCard);
+
+            // --- Today ---
+            FlowLayoutPanel todayBody;
+            Panel todayCard = MakeZoneCard("Today's schedule", out todayBody);
+            zoneTodayLabel = new Label
+            {
+                Text = "",
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = palette.Text,
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 6)
+            };
+            todayBody.Controls.Add(zoneTodayLabel);
+            if (zoneAgendaTimeFont == null) zoneAgendaTimeFont = new Font("Segoe UI", 8.5f, FontStyle.Bold);
+            zoneAgenda = new ListBox
+            {
+                Width = 240,
+                Height = 60,
+                IntegralHeight = false,
+                BorderStyle = BorderStyle.None,
+                DrawMode = DrawMode.OwnerDrawFixed,
+                ItemHeight = 26,
+                BackColor = palette.Editor,
+                ForeColor = palette.Text,
+                Margin = new Padding(0, 0, 0, 6)
+            };
+            zoneAgenda.DrawItem += DrawZoneAgendaItem;
+            zoneAgenda.MouseDown += delegate(object sender, MouseEventArgs e)
+            {
+                int index = zoneAgenda.IndexFromPoint(e.Location);
+                if (index < 0 || index >= zoneRows.Count) return;
+                zoneAgenda.SelectedIndex = index;
+                if (e.Button == MouseButtons.Left && e.X < 28)
+                {
+                    ZoneAgendaRow row = zoneRows[index];
+                    row.Item.MarkDone(row.Occurrence, !row.Done);
+                    PersistRoutines();
+                }
+            };
+            todayBody.Controls.Add(zoneAgenda);
+            zoneNextLabel = new Label
+            {
+                Text = "",
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = palette.Muted,
+                AutoSize = false,
+                Width = 240,
+                Height = 28,
+                Margin = new Padding(0, 0, 0, 6)
+            };
+            todayBody.Controls.Add(zoneNextLabel);
+            var calendarButton = MakeZoneButton("Open calendar…", false);
+            calendarButton.Click += delegate { OpenCalendar(); };
+            todayBody.Controls.Add(calendarButton);
+            writerZoneStack.Controls.Add(todayCard);
+
+            // --- Novel tools ---
+            FlowLayoutPanel toolsBody;
+            Panel toolsCard = MakeZoneCard("Novel tools", out toolsBody);
+            toolsBody.Controls.Add(new Label
+            {
+                Text = "New from template",
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = palette.Muted,
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 4)
+            });
+            var templateRow = new FlowLayoutPanel
+            {
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = true,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Width = 240,
+                BackColor = palette.Editor,
+                Margin = new Padding(0, 0, 0, 6)
+            };
+            foreach (NoteTemplate template in NoteTemplates.All())
+            {
+                NoteTemplate captured = template;
+                var templateButton = MakeZoneButton(captured.Name, false);
+                templateButton.Click += delegate { CreateFromTemplate(captured); };
+                templateRow.Controls.Add(templateButton);
+            }
+            toolsBody.Controls.Add(templateRow);
+            var checklistButton = MakeZoneButton("Revision checklist (5 passes)…", false);
+            checklistButton.Width = 240;
+            checklistButton.Click += delegate { OpenRevisionChecklist(); };
+            toolsBody.Controls.Add(checklistButton);
+            var backupButton = MakeZoneButton("Back up notebooks folder…", false);
+            backupButton.Width = 240;
+            backupButton.Click += delegate { RunBackupNow(); };
+            toolsBody.Controls.Add(backupButton);
+            writerZoneStack.Controls.Add(toolsCard);
+
+            FixZoneCardHeights();
+            RefreshWriterZone();
+        }
+
+        void FixZoneCardHeights()
+        {
+            foreach (Control card in writerZoneStack.Controls)
+                if (card.Controls.Count > 0)
+                    card.Height = Math.Max(10, card.Controls[0].GetPreferredSize(new Size(264, 0)).Height);
+        }
+
+        void RefreshWriterZoneSprint()
+        {
+            if (zoneSprintTime == null || settings == null) return;
+            int total = sprintTotalSeconds > 0 ? sprintTotalSeconds : SprintClock.ClampMinutes(settings.SprintMinutes) * 60;
+            int remaining = sprintRemaining > 0 ? sprintRemaining : total;
+            zoneSprintTime.Text = SprintClock.Format(remaining);
+            int done = total - remaining;
+            if (done < 0) done = 0;
+            if (done > total) done = total;
+            zoneSprintBar.Maximum = Math.Max(1, total);
+            zoneSprintBar.Value = done;
+            if (zoneSprintToggle != null)
+                zoneSprintToggle.Text = sprintRunning ? "Pause" : (sprintRemaining > 0 ? "Resume" : "Start sprint");
+            if (!string.IsNullOrEmpty(sprintResult) && !sprintRunning && sprintRemaining <= 0)
+                zoneSprintState.Text = sprintResult;
+            else if (sprintRunning)
+            {
+                int delta = (current == null ? 0 : current.WordCount) - sprintStartWords;
+                zoneSprintState.Text = "Writing… " + (delta >= 0 ? "+" : "") + delta.ToString("N0") + " words this sprint";
+            }
+            else if (sprintRemaining > 0)
+                zoneSprintState.Text = "Paused — resume when ready.";
+            else
+                zoneSprintState.Text = "Ready when you are.";
+            zoneSyncing = true;
+            int want = SprintClock.ClampMinutes(settings.SprintMinutes);
+            for (int i = 0; i < SprintChoices.Length; i++)
+                if (SprintChoices[i] == want && zoneSprintLength.SelectedIndex != i) zoneSprintLength.SelectedIndex = i;
+            zoneSyncing = false;
+        }
+
+        void RefreshWriterZoneTarget()
+        {
+            if (zoneTargetText == null || settings == null) return;
+            int words = current == null ? 0 : current.WordCount;
+            int target = settings.WordTarget;
+            if (target <= 0)
+            {
+                zoneTargetText.Text = words.ToString("N0") + " words in this note";
+                zoneTargetBar.Value = 0;
+            }
+            else
+            {
+                int percent = (int)Math.Min(999, Math.Round(100.0 * words / target));
+                zoneTargetText.Text = words.ToString("N0") + " / " + target.ToString("N0") + " words · " + percent + "%";
+                zoneTargetBar.Value = Math.Min(100, percent);
+            }
+        }
+
+        void RefreshWriterZoneAgenda()
+        {
+            if (zoneAgenda == null) return;
+            DateTime today = DateTime.Today;
+            zoneRows.Clear();
+            foreach (RoutineItem item in routines)
+            {
+                if (item == null || !item.Enabled) continue;
+                if (!RoutineSchedule.OccursOn(item, today)) continue;
+                List<DateTime> occ = RoutineSchedule.OccurrencesBetween(item, today, today);
+                if (occ.Count == 0) continue;
+                zoneRows.Add(new ZoneAgendaRow { Item = item, Occurrence = occ[0], Done = item.IsDone(today) });
+            }
+            zoneRows.Sort(delegate(ZoneAgendaRow a, ZoneAgendaRow b)
+            {
+                int byTime = a.Occurrence.CompareTo(b.Occurrence);
+                return byTime != 0 ? byTime : string.Compare(a.Item.Title, b.Item.Title, StringComparison.OrdinalIgnoreCase);
+            });
+            int doneCount = 0;
+            foreach (ZoneAgendaRow row in zoneRows) if (row.Done) doneCount++;
+            zoneTodayLabel.Text = today.ToString("dddd, MMM d") + "  ·  " + doneCount + " of " + zoneRows.Count + " done";
+
+            zoneAgenda.BeginUpdate();
+            zoneAgenda.Items.Clear();
+            foreach (ZoneAgendaRow row in zoneRows) zoneAgenda.Items.Add(row);
+            if (zoneRows.Count == 0) zoneAgenda.Items.Add("(nothing scheduled today)");
+            zoneAgenda.EndUpdate();
+            zoneAgenda.Height = zoneRows.Count == 0 ? 28 : Math.Min(190, zoneRows.Count * 26 + 4);
+            zoneAgenda.Invalidate();
+
+            string next = UpdateNextRoutineStatus(false);
+            zoneNextLabel.Text = next;
+            zoneNextLabel.Visible = next.Length > 0;
+            FixZoneCardHeightsSoon();
+        }
+
+        void FixZoneCardHeightsSoon()
+        {
+            // Agenda height changes can squeeze the card; re-measure after layout settles.
+            if (writerZoneStack == null) return;
+            if (!writerZoneStack.IsHandleCreated)
+            {
+                FixZoneCardHeights();
+                return;
+            }
+            writerZoneStack.BeginInvoke((MethodInvoker)delegate { FixZoneCardHeights(); });
+        }
+
+        void DrawZoneAgendaItem(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0 || palette == null) return;
+            bool selected = (e.State & DrawItemState.Selected) != 0;
+            using (var brush = new SolidBrush(selected ? palette.Selected : palette.Editor))
+                e.Graphics.FillRectangle(brush, e.Bounds);
+            if (e.Index >= zoneRows.Count)
+            {
+                TextRenderer.DrawText(e.Graphics, "(nothing scheduled today)", Font,
+                    new Rectangle(e.Bounds.X + 8, e.Bounds.Y, e.Bounds.Width - 12, e.Bounds.Height),
+                    palette.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                return;
+            }
+            ZoneAgendaRow row = zoneRows[e.Index];
+            Rectangle check = new Rectangle(e.Bounds.X + 4, e.Bounds.Y + (e.Bounds.Height - 13) / 2, 13, 13);
+            using (var pen = new Pen(row.Done ? palette.Accent : palette.Border, 1.3f))
+            {
+                e.Graphics.DrawRectangle(pen, check);
+                if (row.Done)
+                {
+                    e.Graphics.DrawLine(pen, check.Left + 2, check.Top + 7, check.Left + 6, check.Bottom - 2);
+                    e.Graphics.DrawLine(pen, check.Left + 6, check.Top + 7, check.Right - 2, check.Top + 2);
+                }
+            }
+            TextRenderer.DrawText(e.Graphics, RoutineSchedule.TimeLabel(row.Item), zoneAgendaTimeFont,
+                new Rectangle(e.Bounds.X + 24, e.Bounds.Y, 52, e.Bounds.Height),
+                palette.Accent, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+            TextRenderer.DrawText(e.Graphics, row.Item.Title, Font,
+                new Rectangle(e.Bounds.X + 80, e.Bounds.Y, e.Bounds.Width - 88, e.Bounds.Height),
+                row.Done ? palette.Muted : palette.Text,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        }
+    }
+}

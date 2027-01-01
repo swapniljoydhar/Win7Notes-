@@ -77,6 +77,7 @@ namespace Win7Note
         ToolStripMenuItem toolbarItem;
         ToolStripMenuItem typewriterItem;
         ToolStripMenuItem documentViewItem;
+        ToolStripMenuItem writerZoneItem;
 
         ToolStrip toolbar;
         ToolStripButton toolbarZenButton;
@@ -386,6 +387,8 @@ namespace Win7Note
             mainSplit.Panel2.Controls.Add(editorHost);
             mainSplit.Panel2.Controls.Add(findPanel);
             mainSplit.Panel2.Controls.Add(tabStrip);
+            BuildWriterZone();
+            mainSplit.Panel2.Controls.Add(writerZonePanel);
             Controls.Add(mainSplit);
             Controls.Add(status);
             Controls.Add(toolbar);
@@ -418,6 +421,7 @@ namespace Win7Note
             "Ctrl+P quick-opens any note in your notebooks by fuzzy name — type a few letters, Enter opens, a new name creates the note. The toolbar under the menu holds New / Open / Save / Quick Open / Find / Templates / Preview / Zen / Settings. View > Typewriter mode keeps the current line centred while you write.\n\n" +
             "## Outline, document view and schedule\n" +
             "The sidebar outline recognises # headings, underlined titles, and standalone Chapter/Part lines — click any entry (or press Ctrl+J) to jump there, and the entry you are writing under stays highlighted. Press F9 for a rendered document view, like a word processor, with its own clickable outline. Novel > Calendar & routine (Ctrl+Shift+C) keeps your writing appointments — set a time and how early to be reminded, and alarms ring even while Win7Note sits in the tray.\n\n" +
+            "Writer's Zone (Novel menu or toolbar) gathers your sprint timer, word target, today's schedule and the novel tools into one panel beside the editor, updating live as you write.\n\n" +
             "## Editing and privacy\n" +
             "Ctrl+F finds, Ctrl+H replaces, F7 checks spelling, F9 previews Markdown. Ctrl+Shift+H blurs the screen (or press H when the editor is not focused); press H or Esc to return.\n";
 

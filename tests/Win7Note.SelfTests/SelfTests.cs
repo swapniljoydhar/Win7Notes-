@@ -169,6 +169,7 @@ namespace Win7Note
                 var session = new SessionData();
                 session.ActiveIndex = 0;
                 session.Settings.Theme = "Dark";
+                session.Settings.ShowWriterZone = true;
                 session.Tabs.Add(new TabState
                 {
                     ScratchTitle = "Scratch",
@@ -183,6 +184,7 @@ namespace Win7Note
                 Assert(restored.Tabs[0].Text == session.Tabs[0].Text, "Unsaved Unicode text changed");
                 Assert(restored.Tabs[0].Dirty && restored.Tabs[0].SelectionLength == 7, "Dirty state or selection changed");
                 Assert(restored.Settings.Theme == "Dark", "Settings did not reload");
+                Assert(restored.Settings.ShowWriterZone, "Writer's Zone visibility did not round trip");
                 Assert(restored.Settings.SprintMinutes == 25 && restored.Settings.WordTarget == 50000, "Novel defaults missing from restored settings");
                 Assert(restored.Settings.CloseToTray, "Close-to-tray must default on for this tray app");
                 Assert(restored.Settings.ShowToolbar && !restored.Settings.TypewriterMode, "Toolbar must default on and typewriter off after round trip");
@@ -628,6 +630,7 @@ namespace Win7Note
             Assert(light.Fault != light.Accent && dark.Fault != dark.Accent, "Fault color must be distinct from the accent");
             var settings = new AppSettings();
             Assert(settings.ShowToolbar && !settings.TypewriterMode, "Toolbar must default on, typewriter off");
+            Assert(!settings.ShowWriterZone, "Writer's Zone panel must default hidden");
             Assert(PathSafety.IsSkippedDirectory("node_modules") && PathSafety.IsSkippedDirectory(".git") && !PathSafety.IsSkippedDirectory("Characters"), "Skipped-directory helper misclassified a folder");
         }
 
