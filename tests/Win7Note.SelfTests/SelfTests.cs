@@ -51,6 +51,8 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("TOC upgrades: setext, chapters, clean titles", TestTocUpgrades),
                 new KeyValuePair<string, Action>("Routine schedule maths and alarm due logic", TestRoutineScheduleLogic),
                 new KeyValuePair<string, Action>("Routine store round trip", TestRoutineStoreRoundTrip),
+                new KeyValuePair<string, Action>("Per-manuscript revision checklists", TestRevisionPerFile),
+                new KeyValuePair<string, Action>("Template interlinking to Story Bible", TestTemplateInterlink),
                 new KeyValuePair<string, Action>("120k words / 20 tabs stress and instant TOC jump", TestStress120k)
             };
             bool passed = true;
@@ -684,6 +686,10 @@ namespace Win7Note
             Assert(RoutineSchedule.NextOccurrence(once, new DateTime(2027, 2, 15)) == null, "A past once occurrence must have no next date");
             Assert(RoutineSchedule.FormatWhen(new DateTime(2027, 1, 1, 19, 0, 0), new DateTime(2027, 1, 1, 8, 0, 0)) == "today 19:00", "FormatWhen must label today");
             Assert(RoutineSchedule.LeadLabel(1440) == "1 day before" && RoutineSchedule.LeadLabel(-1) == "No reminder", "Lead labels misformatted");
+            string zoneRoot = Path.Combine(Path.GetTempPath(), "wzbooks");
+            Assert(RoutineSchedule.RelativeLinkedPath(zoneRoot, Path.Combine(zoneRoot, "Chapters", "Chapter 1.md")) == "Chapters/Chapter 1.md", "Linked notes under the root must store relative");
+            Assert(RoutineSchedule.ResolveLinkedPath(zoneRoot, "Chapters/Chapter 1.md") == Path.Combine(zoneRoot, "Chapters", "Chapter 1.md"), "Relative linked notes must resolve under the root");
+            Assert(RoutineSchedule.ResolveLinkedPath(zoneRoot, @"D:\Elsewhere\Note.md") == @"D:\Elsewhere\Note.md", "Absolute linked notes must be kept as-is");
             monday.MarkDone(new DateTime(2027, 1, 4), true);
             Assert(RoutineSchedule.DueAlarmKey(monday, new DateTime(2027, 1, 4, 18, 45, 0)) == null, "A completed occurrence must not ring");
         }
@@ -696,7 +702,7 @@ namespace Win7Note
                 var items = new List<RoutineItem>
                 {
                     new RoutineItem { Title = "Evening drafting", Kind = "daily", Minutes = 19 * 60, ReminderLeadMinutes = 15 },
-                    new RoutineItem { Title = "Dentist", Kind = "once", Date = "2027-03-03", Minutes = 10 * 60, ReminderLeadMinutes = 1440 }
+                    new RoutineItem { Title = "Dentist", Kind = "once", Date = "2027-03-03", Minutes = 10 * 60, ReminderLeadMinutes = 1440, LinkedFile = "Chapters/Chapter 1.md" }
                 };
                 items[0].MarkDone(new DateTime(2027, 1, 1), true);
                 RoutineStore.Save(root, items);
@@ -704,12 +710,50 @@ namespace Win7Note
                 Assert(loaded.Count == 2, "Routine store must round trip both items, got " + loaded.Count);
                 Assert(loaded[0].Title == "Evening drafting" && loaded[0].Minutes == 19 * 60 && loaded[0].IsDone(new DateTime(2027, 1, 1)), "Daily routine fields/done state did not round trip");
                 Assert(loaded[1].Kind == "once" && loaded[1].Date == "2027-03-03" && loaded[1].ReminderLeadMinutes == 1440, "Once routine fields did not round trip");
+                Assert(loaded[1].LinkedFile == "Chapters/Chapter 1.md", "Linked note path did not round trip");
                 Assert(RoutineStore.Load(Path.Combine(root, "missing")).Count == 0, "Missing routines file must load as empty");
             }
             finally
             {
                 try { Directory.Delete(root, true); } catch { }
             }
+        }
+
+        static void TestRevisionPerFile()
+        {
+            string root = TempDirectory("revperfile");
+            try
+            {
+                RevisionStore.Save(root, RevisionChecklist.CreateDefault());
+                var chapterOne = RevisionChecklist.CreateDefault();
+                chapterOne.Passes[1].Done = true;
+                string key = RevisionStore.KeyFor(Path.Combine(root, "Chapters", "Chapter 1.md"));
+                RevisionStore.SaveFor(root, key, chapterOne);
+
+                RevisionChecklist loaded = RevisionStore.LoadFor(root, key);
+                Assert(loaded.Passes[1].Done && !loaded.Passes[0].Done, "Per-file checklist must keep its own progress");
+                RevisionChecklist other = RevisionStore.LoadFor(root, RevisionStore.KeyFor(Path.Combine(root, "Chapter 2.md")));
+                Assert(other.Passes.Count == 5 && !other.Passes[1].Done, "Other files must not inherit Chapter 1 progress");
+                Assert(RevisionStore.LoadFor(root, "").Passes.Count == 5, "Scratchpad checklist must fall back to the global one");
+                Assert(File.Exists(RevisionStore.PathForByFile(root)), "Per-file checklists must persist to their own file");
+                Assert(File.Exists(Path.Combine(root, "revision-checklists.json.bak")) || File.Exists(RevisionStore.PathForByFile(root)), "Per-file checklist file must exist after save");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        static void TestTemplateInterlink()
+        {
+            string character = NoteTemplates.WithProjectLink(NoteTemplates.Find("character-sheet").Build("Mira"), "character-sheet");
+            Assert(character.IndexOf("[[Story Bible]]", StringComparison.OrdinalIgnoreCase) >= 0, "Character sheets must link back to the Story Bible");
+            Assert(character.StartsWith("# Mira"), "Character sheet title must stay first");
+            string beat = NoteTemplates.WithProjectLink(NoteTemplates.Find("three-act").Build(""), "three-act");
+            Assert(beat.IndexOf("[[Story Bible]]", StringComparison.OrdinalIgnoreCase) >= 0, "Beat sheets must link to the Story Bible");
+            string bible = NoteTemplates.WithProjectLink(NoteTemplates.Find("story-bible").Build(""), "story-bible");
+            Assert(bible.IndexOf("[[Story Bible]]", StringComparison.OrdinalIgnoreCase) < 0, "Story Bible must not link to itself");
+            Assert(NoteTemplates.WithProjectLink(beat, "three-act") == beat, "Project linking must be idempotent");
         }
 
         static void TestFirstRunWelcome()

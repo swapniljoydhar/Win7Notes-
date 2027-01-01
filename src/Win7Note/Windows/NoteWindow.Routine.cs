@@ -35,11 +35,16 @@ namespace Win7Note
         void OpenCalendar()
         {
             if (!Visible) ShowMainWindow();
-            using (var dialog = new CalendarDialog(routines, palette, PersistRoutines))
+            string linkedToOpen = null;
+            using (var dialog = new CalendarDialog(routines, palette, PersistRoutines, PathSafety.NormalizeRoot(settings.NotesFolder)))
+            {
                 dialog.ShowDialog(this);
+                linkedToOpen = dialog.LinkedFileToOpen;
+            }
             RefreshWriterZoneAgenda();
             nextStatusCacheAt = DateTime.MinValue;
             UpdateStatus();
+            if (!string.IsNullOrEmpty(linkedToOpen)) OpenFile(linkedToOpen);
         }
 
         void CheckRoutineAlarms()

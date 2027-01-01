@@ -194,6 +194,29 @@ namespace Win7Note
             return (minutes / 60).ToString("D2") + ":" + (minutes % 60).ToString("D2");
         }
 
+        // Stores a linked note relative to the notebooks folder when possible, so
+        // routines keep working if the whole folder is moved to another machine.
+        public static string RelativeLinkedPath(string notesRoot, string fullPath)
+        {
+            if (string.IsNullOrEmpty(fullPath)) return "";
+            string root = PathSafety.NormalizeRoot(notesRoot);
+            string full = PathSafety.NormalizeRoot(fullPath);
+            if (root.Length == 0 || full.Length == 0) return fullPath;
+            string prefix = root + System.IO.Path.DirectorySeparatorChar;
+            if (full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return full.Substring(prefix.Length).Replace(System.IO.Path.DirectorySeparatorChar, '/');
+            return fullPath;
+        }
+
+        public static string ResolveLinkedPath(string notesRoot, string linkedFile)
+        {
+            if (string.IsNullOrEmpty(linkedFile)) return "";
+            if (System.IO.Path.IsPathRooted(linkedFile)) return linkedFile;
+            string root = PathSafety.NormalizeRoot(notesRoot);
+            if (root.Length == 0) return linkedFile;
+            return System.IO.Path.Combine(root, linkedFile.Replace('/', System.IO.Path.DirectorySeparatorChar));
+        }
+
         public static string TimeLabel(RoutineItem item)
         {
             if (item == null || item.IsAllDay) return "All day";

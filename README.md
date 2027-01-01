@@ -21,6 +21,7 @@ A lightweight, native Windows desktop app for novelists: a Win 7-style frameless
 - Rendered document view (F9) that syncs with the editor caret
 - Calendar & routine scheduler with alarms (even from the tray) and a next-session status readout
 - Writer's Zone panel — sprint timer, word target, today's agenda and novel tools together, live while you write
+- Interlinked novel tools: templates link to the Story Bible (new characters auto-register in its cast list), revision checklists are per-manuscript, routines can open a linked note, and backups include routines + checklists
 
 **3. Interactive TOC & Hybrid Organization**
 - Real nested `.md`/`.txt` folders on disk (Notebooks tree)

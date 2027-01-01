@@ -21,6 +21,8 @@ namespace Win7Note
         // Minutes before the start to ring; -1 = no reminder, 0 = at the start time.
         public int ReminderLeadMinutes { get; set; }
         public bool Enabled { get; set; }
+        // Note this routine opens (full path, or relative to the notebooks folder with '/').
+        public string LinkedFile { get; set; }
         // yyyy-MM-dd dates on which this routine was marked done.
         public List<string> DoneDates { get; set; }
         // Alarm keys already fired (persisted so a restart does not re-ring the same alarm).
@@ -37,6 +39,7 @@ namespace Win7Note
             Minutes = 9 * 60;
             ReminderLeadMinutes = 15;
             Enabled = true;
+            LinkedFile = "";
             DoneDates = new List<string>();
             FiredKeys = new List<string>();
         }
@@ -74,6 +77,7 @@ namespace Win7Note
                 Minutes = Minutes,
                 ReminderLeadMinutes = ReminderLeadMinutes,
                 Enabled = Enabled,
+                LinkedFile = LinkedFile ?? "",
                 DoneDates = DoneDates == null ? new List<string>() : new List<string>(DoneDates),
                 FiredKeys = FiredKeys == null ? new List<string>() : new List<string>(FiredKeys)
             };

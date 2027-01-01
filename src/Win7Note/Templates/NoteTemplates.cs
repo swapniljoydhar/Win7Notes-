@@ -55,6 +55,18 @@ namespace Win7Note
             };
         }
 
+        // Interlinks every project template back to the Story Bible so beat sheets,
+        // character sheets etc. are part of the wiki graph from the moment they are created.
+        public static string WithProjectLink(string content, string key)
+        {
+            if (string.IsNullOrEmpty(content) || key == "story-bible") return content;
+            if (content.IndexOf("[[Story Bible]]", StringComparison.OrdinalIgnoreCase) >= 0) return content;
+            string line = key == "character-sheet" ? "*Part of [[Story Bible]]*" + "\n" : "Project: [[Story Bible]]" + "\n";
+            int newline = content.IndexOf('\n');
+            if (newline < 0) return content + "\n\n" + line;
+            return content.Substring(0, newline + 1) + "\n" + line + content.Substring(newline + 1);
+        }
+
         static string Beat(string heading, string percent, string prompts)
         {
             return "### " + heading + " (" + percent + ")\n- " + prompts + "\n\n";

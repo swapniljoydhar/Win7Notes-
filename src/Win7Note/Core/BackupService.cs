@@ -50,6 +50,8 @@ namespace Win7Note
                     AddDirectory(archive, root, "notes", skipInsideNotes, ref count);
                     AddAppFile(archive, dataDirectory, "notepad-session.json", "app/notepad-session.json", ref count);
                     AddAppFile(archive, dataDirectory, "revision-checklist.json", "app/revision-checklist.json", ref count);
+                    AddAppFile(archive, dataDirectory, "revision-checklists.json", "app/revision-checklists.json", ref count);
+                    AddAppFile(archive, dataDirectory, "routines.json", "app/routines.json", ref count);
                     fileCount = count;
                 }
                 File.Move(temp, zipPath);

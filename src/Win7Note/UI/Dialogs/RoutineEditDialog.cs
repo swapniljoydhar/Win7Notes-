@@ -23,12 +23,15 @@ namespace Win7Note
         readonly DateTimePicker timePicker;
         readonly ComboBox leadBox;
         readonly CheckBox enabledBox;
+        readonly TextBox linkedBox;
+        readonly string notesRoot;
 
         public RoutineItem Result { get; private set; }
 
-        public RoutineEditDialog(RoutineItem existing, DateTime seedDate, NotePalette palette)
+        public RoutineEditDialog(RoutineItem existing, DateTime seedDate, string notesRoot, NotePalette palette)
         {
             this.palette = palette ?? NotePalette.Create(false);
+            this.notesRoot = notesRoot ?? "";
             source = existing ?? new RoutineItem();
 
             Text = existing == null ? "New routine" : "Edit routine";
@@ -176,6 +179,19 @@ namespace Win7Note
             };
             body.Controls.Add(enabledBox);
 
+            int linkedY = y + 124;
+            body.Controls.Add(new Label { Text = "Linked note (opens from the calendar, optional)", ForeColor = this.palette.Text, AutoSize = true, Location = new Point(0, linkedY) });
+            linkedBox = new TextBox { Text = source.LinkedFile ?? "", Dock = DockStyle.Fill };
+            var linkedFrame = UIHelpers.FrameInput(linkedBox, this.palette, new Padding(8, 6, 6, 6));
+            linkedFrame.Location = new Point(0, linkedY + 22);
+            linkedFrame.Size = new Size(376, 30);
+            body.Controls.Add(linkedFrame);
+            var pickButton = MakeButton("Pick note…", this.palette, false);
+            pickButton.Size = new Size(100, 30);
+            pickButton.Location = new Point(384, linkedY + 22);
+            pickButton.Click += delegate { PickLinkedNote(); };
+            body.Controls.Add(pickButton);
+
             onceRadio.CheckedChanged += delegate { UpdateKindControls(); };
             dailyRadio.CheckedChanged += delegate { UpdateKindControls(); };
             weeklyRadio.CheckedChanged += delegate { UpdateKindControls(); };
@@ -201,6 +217,20 @@ namespace Win7Note
             CancelButton = cancelButton;
             titleBox.Focus();
             titleBox.SelectAll();
+        }
+
+        void PickLinkedNote()
+        {
+            if (string.IsNullOrWhiteSpace(notesRoot))
+            {
+                MessageBox.Show(this, "Set a notebooks folder first (Settings), then link a note to this routine.", "Linked note", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            using (var dialog = new QuickOpenDialog(notesRoot, palette))
+            {
+                if (dialog.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(dialog.SelectedPath))
+                    linkedBox.Text = RoutineSchedule.RelativeLinkedPath(notesRoot, dialog.SelectedPath);
+            }
         }
 
         void UpdateKindControls()
@@ -232,6 +262,7 @@ namespace Win7Note
             int leadIndex = Math.Max(0, leadBox.SelectedIndex);
             item.ReminderLeadMinutes = RoutineSchedule.LeadOptions[Math.Min(leadIndex, RoutineSchedule.LeadOptions.Length - 1)];
             item.Enabled = enabledBox.Checked;
+            item.LinkedFile = RoutineSchedule.RelativeLinkedPath(notesRoot, (linkedBox.Text ?? "").Trim());
             if (item.Kind == "weekly" && item.DaysMask == 0)
             {
                 MessageBox.Show(this, "Pick at least one weekday for a weekly routine.", "New routine", MessageBoxButtons.OK, MessageBoxIcon.Information);

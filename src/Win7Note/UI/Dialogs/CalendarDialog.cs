@@ -19,6 +19,7 @@ namespace Win7Note
         readonly List<RoutineItem> items;
         readonly NotePalette palette;
         readonly Action persist;
+        readonly string notesRoot;
         readonly MonthCalendar calendar;
         readonly ListBox agenda;
         readonly Label dateLabel;
@@ -28,11 +29,15 @@ namespace Win7Note
         readonly Font smallFont;
         readonly List<AgendaRow> rows = new List<AgendaRow>();
 
-        public CalendarDialog(List<RoutineItem> items, NotePalette palette, Action persist)
+        // Set when the user double-clicks a routine with a linked note; the caller opens it.
+        public string LinkedFileToOpen { get; private set; }
+
+        public CalendarDialog(List<RoutineItem> items, NotePalette palette, Action persist, string notesRoot)
         {
             this.items = items ?? new List<RoutineItem>();
             this.palette = palette ?? NotePalette.Create(false);
             this.persist = persist ?? delegate { };
+            this.notesRoot = notesRoot ?? "";
             titleFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
             timeFont = new Font("Segoe UI", 9f, FontStyle.Bold);
             smallFont = new Font("Segoe UI", 8f);
@@ -117,7 +122,17 @@ namespace Win7Note
             };
             agenda.DrawItem += DrawAgendaItem;
             agenda.MouseDown += AgendaMouseDown;
-            agenda.MouseDoubleClick += delegate { EditSelected(); };
+            agenda.MouseDoubleClick += delegate
+            {
+                AgendaRow row = agenda.SelectedItem as AgendaRow;
+                if (row != null && !string.IsNullOrWhiteSpace(row.Item.LinkedFile))
+                {
+                    LinkedFileToOpen = RoutineSchedule.ResolveLinkedPath(notesRoot, row.Item.LinkedFile);
+                    DialogResult = DialogResult.OK;
+                    Close();
+                }
+                else EditSelected();
+            };
             body.Panel2.Controls.Add(agenda);
 
             var agendaButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(10, 8, 10, 0), FlowDirection = FlowDirection.RightToLeft, WrapContents = false, BackColor = this.palette.Panel };
@@ -214,7 +229,7 @@ namespace Win7Note
 
         void EditRoutine(RoutineItem existing)
         {
-            using (var dialog = new RoutineEditDialog(existing, SelectedDate, palette))
+            using (var dialog = new RoutineEditDialog(existing, SelectedDate, notesRoot, palette))
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Result == null) return;
                 if (existing == null) items.Add(dialog.Result);
@@ -304,9 +319,11 @@ namespace Win7Note
                     new Rectangle(e.Bounds.X + 100, e.Bounds.Y + 20, e.Bounds.Width - 110, 14),
                     palette.Muted, TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             }
-            else if (item.HasReminder)
+            else if (item.HasReminder || !string.IsNullOrWhiteSpace(item.LinkedFile))
             {
-                TextRenderer.DrawText(e.Graphics, "Alarm: " + RoutineSchedule.LeadLabel(item.ReminderLeadMinutes).ToLowerInvariant(), smallFont,
+                string second = item.HasReminder ? "Alarm: " + RoutineSchedule.LeadLabel(item.ReminderLeadMinutes).ToLowerInvariant() : "";
+                if (!string.IsNullOrWhiteSpace(item.LinkedFile)) second = second.Length > 0 ? second + " · opens a linked note" : "Opens a linked note";
+                TextRenderer.DrawText(e.Graphics, second, smallFont,
                     new Rectangle(e.Bounds.X + 100, e.Bounds.Y + 20, e.Bounds.Width - 110, 14),
                     palette.Muted, TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             }

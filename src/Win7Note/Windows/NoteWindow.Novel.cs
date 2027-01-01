@@ -122,6 +122,7 @@ namespace Win7Note
                 statusTarget.ToolTipText = "Progress toward your " + target.ToString("N0") + "-word target. Click to change it.";
             }
             RefreshWriterZoneTarget();
+            RefreshWriterZoneProject(false);
         }
 
         void UpdateSprintLabel()
@@ -245,7 +246,10 @@ namespace Win7Note
                 if (fileName == null) return;
                 string path = UniquePath(directory, Path.GetFileNameWithoutExtension(fileName), ".md");
                 if (!PathSafety.IsWithin(root, path, false)) return;
-                SessionStore.WriteAtomic(path, template.Build(characterName));
+                string content = NoteTemplates.WithProjectLink(template.Build(characterName), template.Key);
+                SessionStore.WriteAtomic(path, content);
+                if (template.Key == "character-sheet" && !string.IsNullOrEmpty(characterName))
+                    LinkCharacterInStoryBible(root, characterName);
                 RefreshTree();
                 OpenFile(path);
                 ShowStatusMessage("Created " + Path.GetFileName(path));
@@ -258,9 +262,12 @@ namespace Win7Note
 
         void OpenRevisionChecklist()
         {
-            using (var dialog = new RevisionChecklistDialog(dataDirectory, palette))
+            string key = RevisionStore.KeyFor(current == null ? null : current.FilePath);
+            string docTitle = current == null ? null : Path.GetFileNameWithoutExtension(current.Title ?? "");
+            using (var dialog = new RevisionChecklistDialog(dataDirectory, key, docTitle, palette))
             {
                 dialog.ShowDialog(this);
+                RefreshWriterZoneProject(true);
                 if (!string.IsNullOrEmpty(dialog.InsertMarkdown) && editor != null)
                 {
                     editor.SelectedText = dialog.InsertMarkdown;
@@ -269,6 +276,29 @@ namespace Win7Note
             }
         }
 
+
+        // Registers a new character in the Story Bible's cast list (when one exists and
+        // is not currently open with unsaved changes), so the project graph stays connected.
+        void LinkCharacterInStoryBible(string root, string characterName)
+        {
+            try
+            {
+                string bible = WikiLinks.ResolveOnDisk(root, "Story Bible");
+                if (string.IsNullOrEmpty(bible) || !System.IO.File.Exists(bible)) return;
+                string bibleFull = Path.GetFullPath(bible);
+                foreach (NoteDocument doc in documents)
+                {
+                    if (doc != null && !string.IsNullOrEmpty(doc.FilePath) &&
+                        string.Equals(Path.GetFullPath(doc.FilePath), bibleFull, StringComparison.OrdinalIgnoreCase))
+                        return; // open in a tab — never fight the editor over the file
+                }
+                string text = System.IO.File.ReadAllText(bible);
+                string link = "[[" + characterName + "]]";
+                if (text.IndexOf(link, StringComparison.OrdinalIgnoreCase) >= 0) return;
+                SessionStore.WriteAtomic(bible, text.TrimEnd() + "\n- " + link + " — \n");
+            }
+            catch { }
+        }
 
         void RunBackupNow()
         {

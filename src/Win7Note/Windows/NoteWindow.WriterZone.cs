@@ -33,6 +33,16 @@ namespace Win7Note
         Label zoneNextLabel;
         ListBox zoneAgenda;
         readonly List<ZoneAgendaRow> zoneRows = new List<ZoneAgendaRow>();
+        Label zoneProjectText;
+        Label zoneRevisionText;
+        Button zoneStoryButton;
+        string zoneProjectCacheKey;
+        string zoneProjectCacheText;
+        string zoneRevisionCacheText;
+        DateTime zoneProjectCacheAt = DateTime.MinValue;
+        bool zoneStoryExists;
+        string zoneStoryPath;
+        DateTime? zoneNextOccurrence;
         Font zoneAgendaTimeFont;
 
         void BuildWriterZone()
@@ -107,6 +117,7 @@ namespace Win7Note
             RefreshWriterZoneSprint();
             RefreshWriterZoneTarget();
             RefreshWriterZoneAgenda();
+            RefreshWriterZoneProject(false);
         }
 
         Panel MakeZoneCard(string title, out FlowLayoutPanel body)
@@ -318,6 +329,14 @@ namespace Win7Note
                     PersistRoutines();
                 }
             };
+            zoneAgenda.MouseDoubleClick += delegate
+            {
+                ZoneAgendaRow clicked = zoneAgenda.SelectedItem as ZoneAgendaRow;
+                if (clicked == null || string.IsNullOrWhiteSpace(clicked.Item.LinkedFile)) return;
+                string root = settings == null ? "" : PathSafety.NormalizeRoot(settings.NotesFolder);
+                string path = RoutineSchedule.ResolveLinkedPath(root, clicked.Item.LinkedFile);
+                if (!string.IsNullOrEmpty(path)) OpenFile(path);
+            };
             todayBody.Controls.Add(zoneAgenda);
             zoneNextLabel = new Label
             {
@@ -338,6 +357,30 @@ namespace Win7Note
             // --- Novel tools ---
             FlowLayoutPanel toolsBody;
             Panel toolsCard = MakeZoneCard("Novel tools", out toolsBody);
+            zoneProjectText = new Label
+            {
+                Text = "",
+                Font = new Font("Segoe UI", 8.5f),
+                ForeColor = palette.Muted,
+                AutoSize = false,
+                Width = 240,
+                Height = 28,
+                Margin = new Padding(0, 0, 0, 2)
+            };
+            toolsBody.Controls.Add(zoneProjectText);
+            zoneRevisionText = new Label
+            {
+                Text = "",
+                Font = new Font("Segoe UI", 9f, FontStyle.Bold),
+                ForeColor = palette.Text,
+                AutoSize = true,
+                Margin = new Padding(0, 0, 0, 6)
+            };
+            toolsBody.Controls.Add(zoneRevisionText);
+            zoneStoryButton = MakeZoneButton("Open Story Bible", true);
+            zoneStoryButton.Margin = new Padding(0, 0, 0, 8);
+            zoneStoryButton.Click += delegate { OpenOrCreateStoryBible(); };
+            toolsBody.Controls.Add(zoneStoryButton);
             toolsBody.Controls.Add(new Label
             {
                 Text = "New from template",
@@ -452,6 +495,12 @@ namespace Win7Note
                 int byTime = a.Occurrence.CompareTo(b.Occurrence);
                 return byTime != 0 ? byTime : string.Compare(a.Item.Title, b.Item.Title, StringComparison.OrdinalIgnoreCase);
             });
+            zoneNextOccurrence = null;
+            foreach (ZoneAgendaRow row in zoneRows)
+            {
+                if (row.Done) continue;
+                if (row.Occurrence >= DateTime.Now) { zoneNextOccurrence = row.Occurrence; break; }
+            }
             int doneCount = 0;
             foreach (ZoneAgendaRow row in zoneRows) if (row.Done) doneCount++;
             zoneTodayLabel.Text = today.ToString("dddd, MMM d") + "  ·  " + doneCount + " of " + zoneRows.Count + " done";
@@ -482,6 +531,98 @@ namespace Win7Note
             writerZoneStack.BeginInvoke((MethodInvoker)delegate { FixZoneCardHeights(); });
         }
 
+        void RefreshWriterZoneProject(bool force)
+        {
+            if (zoneProjectText == null || settings == null) return;
+            string root = PathSafety.NormalizeRoot(settings.NotesFolder);
+            string docPath = current == null ? "" : (current.FilePath ?? "");
+            string cacheKey = root + "|" + docPath;
+            DateTime now = DateTime.Now;
+            if (!force && cacheKey == zoneProjectCacheKey && zoneProjectCacheText != null &&
+                (now - zoneProjectCacheAt).TotalSeconds < 30)
+            {
+                zoneProjectText.Text = zoneProjectCacheText;
+                zoneRevisionText.Text = zoneRevisionCacheText;
+                if (zoneStoryButton != null) zoneStoryButton.Text = zoneStoryExists ? "Open Story Bible" : "Create Story Bible";
+                return;
+            }
+
+            string projectText;
+            zoneStoryExists = false;
+            zoneStoryPath = null;
+            if (root.Length == 0 || !System.IO.Directory.Exists(root))
+            {
+                projectText = "Set a notebooks folder in Settings to see your project here.";
+            }
+            else
+            {
+                int characters = 0;
+                int chapters = 0;
+                foreach (FileFinderEntry entry in FileFinder.Search(root, "", 20000))
+                {
+                    if (!zoneStoryExists && string.Equals(entry.Title, "Story Bible", StringComparison.OrdinalIgnoreCase))
+                    {
+                        zoneStoryExists = true;
+                        zoneStoryPath = entry.FullPath;
+                    }
+                    string[] segments = entry.RelativePath.Split('/');
+                    for (int s = 0; s < segments.Length - 1; s++)
+                    {
+                        if (string.Equals(segments[s], "Characters", StringComparison.OrdinalIgnoreCase) ||
+                            string.Equals(segments[s], "Character", StringComparison.OrdinalIgnoreCase))
+                        {
+                            characters++;
+                            break;
+                        }
+                    }
+                    if (entry.Title.StartsWith("Chapter", StringComparison.OrdinalIgnoreCase)) chapters++;
+                }
+                projectText = (zoneStoryExists ? "Story Bible ✓" : "Story Bible — not created") +
+                    "  ·  Characters: " + characters + "  ·  Chapters: " + chapters;
+            }
+
+            string revisionText;
+            try
+            {
+                RevisionChecklist checklist = RevisionStore.LoadFor(dataDirectory, RevisionStore.KeyFor(docPath));
+                int total = checklist.Passes == null ? 0 : checklist.Passes.Count;
+                int done = checklist.Completed;
+                if (total == 0) revisionText = "Revision: —";
+                else if (done >= total) revisionText = "Revision: all " + total + " passes done ✓";
+                else
+                {
+                    int currentPass = total;
+                    for (int i = 0; i < checklist.Passes.Count; i++)
+                        if (checklist.Passes[i] != null && !checklist.Passes[i].Done) { currentPass = i + 1; break; }
+                    revisionText = "Revision: pass " + currentPass + " of " + total + " · " + done + " done";
+                }
+                if (!string.IsNullOrEmpty(docPath))
+                    revisionText += "  ·  " + System.IO.Path.GetFileNameWithoutExtension(docPath);
+            }
+            catch { revisionText = "Revision: —"; }
+
+            zoneProjectCacheKey = cacheKey;
+            zoneProjectCacheAt = now;
+            zoneProjectCacheText = projectText;
+            zoneRevisionCacheText = revisionText;
+            zoneProjectText.Text = projectText;
+            zoneRevisionText.Text = revisionText;
+            if (zoneStoryButton != null) zoneStoryButton.Text = zoneStoryExists ? "Open Story Bible" : "Create Story Bible";
+        }
+
+        void OpenOrCreateStoryBible()
+        {
+            if (zoneStoryExists && !string.IsNullOrEmpty(zoneStoryPath))
+            {
+                OpenFile(zoneStoryPath);
+                return;
+            }
+            NoteTemplate template = NoteTemplates.Find("story-bible");
+            if (template != null) CreateFromTemplate(template);
+            zoneProjectCacheAt = DateTime.MinValue;
+            RefreshWriterZoneProject(true);
+        }
+
         void DrawZoneAgendaItem(object sender, DrawItemEventArgs e)
         {
             if (e.Index < 0 || palette == null) return;
@@ -496,6 +637,12 @@ namespace Win7Note
                 return;
             }
             ZoneAgendaRow row = zoneRows[e.Index];
+            bool isNext = zoneNextOccurrence.HasValue && row.Occurrence == zoneNextOccurrence.Value && !row.Done;
+            if (isNext)
+            {
+                using (var pen = new Pen(palette.Accent, 2f))
+                    e.Graphics.DrawLine(pen, e.Bounds.Left + 1, e.Bounds.Top + 4, e.Bounds.Left + 1, e.Bounds.Bottom - 5);
+            }
             Rectangle check = new Rectangle(e.Bounds.X + 4, e.Bounds.Y + (e.Bounds.Height - 13) / 2, 13, 13);
             using (var pen = new Pen(row.Done ? palette.Accent : palette.Border, 1.3f))
             {
