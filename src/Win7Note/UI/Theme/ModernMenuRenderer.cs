@@ -36,7 +36,7 @@ namespace Win7Note
             }
             Color fill = item.Pressed ? palette.Selected : (item.Selected ? palette.Hover : Color.Empty);
             if (fill == Color.Empty) return; // panel shows through
-            Rectangle bounds = e.AffectedBounds;
+            Rectangle bounds = item.Bounds;
             var rect = new Rectangle(bounds.X + 3, bounds.Y + 1,
                 Math.Max(1, bounds.Width - 6), Math.Max(1, bounds.Height - 2));
             using (var path = Rounded(rect, 4f))
