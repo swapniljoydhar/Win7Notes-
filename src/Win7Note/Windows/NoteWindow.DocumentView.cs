@@ -234,14 +234,13 @@ namespace Win7Note
             // inserted and align the source map to the stored characters.
             int delta = docView.TextLength - start;
             docView.Select(start, delta);
-            docView.SelectionFont = font;
+            // net472 RichTextBox has no SelectionUnderline/paragraph-spacing properties:
+            // underline is a font style, and spacing is emulated with blank lines by the caller.
+            docView.SelectionFont = underline ? DocVariant(font, FontStyle.Underline) : font;
             docView.SelectionColor = color;
             docView.SelectionBackColor = back == Color.Empty ? docView.BackColor : back;
-            docView.SelectionUnderline = underline;
             docView.SelectionAlignment = align;
             docView.SelectionIndent = indent;
-            docView.SelectionSpaceBefore = spaceBefore;
-            docView.SelectionSpaceAfter = spaceAfter;
             int fallback = docMap.Count > 0 ? docMap[docMap.Count - 1] : 0;
             string stored = delta > 0 ? docView.Text.Substring(start, delta) : "";
             int j = 0;
@@ -276,6 +275,12 @@ namespace Win7Note
         void DocAppendInline(string s, int[] src, Font baseFont, Color baseColor,
                              HorizontalAlignment align, int indent, int spaceBefore, int spaceAfter, int newlineSrc)
         {
+            if (spaceBefore >= 12)
+            {
+                int blanks = spaceBefore >= 18 ? 2 : 1;
+                for (int b = 0; b < blanks; b++)
+                    DocAppend("\n", new[] { src.Length > 0 ? src[0] : 0 }, baseFont, baseColor, Color.Empty, false, align, indent, 0, 0);
+            }
             var plain = new StringBuilder();
             var plainSrc = new List<int>();
             Action flushPlain = delegate
@@ -420,7 +425,9 @@ namespace Win7Note
                 i++;
             }
             flushPlain();
-            DocAppend("\n", new[] { newlineSrc }, baseFont, baseColor, Color.Empty, false, align, indent, spaceBefore, spaceAfter);
+            DocAppend("\n", new[] { newlineSrc }, baseFont, baseColor, Color.Empty, false, align, indent, 0, 0);
+            if (spaceAfter >= 6)
+                DocAppend("\n", new[] { newlineSrc }, baseFont, baseColor, Color.Empty, false, align, indent, 0, 0);
         }
 
         void RenderDocumentView()
@@ -595,6 +602,7 @@ namespace Win7Note
                         string shown = "·  ·  ·";
                         int[] hrSrc = SrcRepeat(contentStart, shown.Length);
                         DocAppend(shown, hrSrc, bodyFont, palette.Muted, Color.Empty, false, HorizontalAlignment.Center, 0, 8, 8);
+                        DocAppend("\n", new[] { lineStart + line.Length }, bodyFont, palette.Muted, Color.Empty, false, HorizontalAlignment.Center, 0, 0, 0);
                         DocAppend("\n", new[] { lineStart + line.Length }, bodyFont, palette.Muted, Color.Empty, false, HorizontalAlignment.Center, 0, 0, 0);
                         continue;
                     }
