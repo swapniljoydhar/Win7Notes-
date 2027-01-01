@@ -30,6 +30,7 @@ namespace Win7Note
                 if (item.Title == null) item.Title = "";
                 if (item.Notes == null) item.Notes = "";
                 if (item.Kind == null) item.Kind = "weekly";
+                if (item.ExternalId == null) item.ExternalId = "";
             }
             return loaded;
         }

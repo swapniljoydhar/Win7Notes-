@@ -83,8 +83,11 @@ namespace Win7Note
             todayButton.Click += delegate { calendar.SelectionStart = DateTime.Today; calendar.SetDate(DateTime.Today); RefreshAgenda(); };
             var newButton = MakeButton("New routine", true);
             newButton.Click += delegate { EditRoutine(null); };
+            var importButton = MakeButton("Import .ics…", false);
+            importButton.Click += delegate { ImportIcsFiles(); };
             leftButtons.Controls.Add(todayButton);
             leftButtons.Controls.Add(newButton);
+            leftButtons.Controls.Add(importButton);
             body.Panel1.Controls.Add(leftButtons);
 
             var presetLabel = new Label { Text = "Writer presets:", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(10, 0) };
@@ -339,6 +342,49 @@ namespace Win7Note
                 TextRenderer.DrawText(e.Graphics, second, smallFont,
                     new Rectangle(e.Bounds.X + 100, e.Bounds.Y + 20, e.Bounds.Width - 110, 14),
                     palette.Muted, TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+            }
+        }
+
+        // Imports iCalendar (.ics) files — e.g. Google Calendar → Settings →
+        // Import & export → Export (unzip first, then pick the .ics files).
+        // Events merge into the local routines by Google event ID, so
+        // importing the same export again updates rather than duplicates.
+        void ImportIcsFiles()
+        {
+            using (var dialog = new OpenFileDialog())
+            {
+                dialog.Title = "Import calendar (.ics) — Google Calendar: Settings → Import & export → Export";
+                dialog.Filter = "iCalendar files (*.ics;*.ical;*.ifb)|*.ics;*.ical;*.ifb|All files (*.*)|*.*";
+                dialog.Multiselect = true;
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+                var texts = new List<string>();
+                var errors = new List<string>();
+                foreach (string path in dialog.FileNames)
+                {
+                    try { texts.Add(File.ReadAllText(path)); }
+                    catch (Exception ex) { errors.Add(Path.GetFileName(path) + ": " + ex.Message); }
+                }
+                if (texts.Count == 0)
+                {
+                    MessageBox.Show(this, "No calendar files could be read." + (errors.Count > 0 ? "\n\n" + string.Join("\n", errors.ToArray()) : ""), "Import calendar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                IcsImportResult result;
+                try { result = IcsImporter.ImportInto(items, texts); }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Import failed.\n\n" + ex.Message, "Import calendar", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+                persist();
+                RefreshBoldDates();
+                RefreshAgenda();
+
+                string summary = result.SummaryText();
+                if (errors.Count > 0) summary += "\n\nCould not read: " + string.Join("; ", errors.ToArray());
+                MessageBox.Show(this, summary, "Calendar imported", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 

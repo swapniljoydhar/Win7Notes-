@@ -36,6 +36,11 @@ namespace Win7Note
         public List<string> DoneDates { get; set; }
         // Alarm keys already fired (persisted so a restart does not re-ring the same alarm).
         public List<string> FiredKeys { get; set; }
+        // Source event identity for .ics imports (Google Calendar UID, plus
+        // "|yyyyMMddTHHmmss" for expanded occurrences and "|R..." for
+        // recurrence exceptions). Empty for routines created locally.
+        // Re-importing the same .ics updates these instead of duplicating.
+        public string ExternalId { get; set; }
 
         public RoutineItem()
         {
@@ -55,6 +60,7 @@ namespace Win7Note
             UseInkstoneTime = false;
             DoneDates = new List<string>();
             FiredKeys = new List<string>();
+            ExternalId = "";
         }
 
         public bool IsAllDay { get { return Minutes < 0; } }
@@ -96,7 +102,8 @@ namespace Win7Note
                 SprintMinutes = SprintMinutes,
                 UseInkstoneTime = UseInkstoneTime,
                 DoneDates = DoneDates == null ? new List<string>() : new List<string>(DoneDates),
-                FiredKeys = FiredKeys == null ? new List<string>() : new List<string>(FiredKeys)
+                FiredKeys = FiredKeys == null ? new List<string>() : new List<string>(FiredKeys),
+                ExternalId = ExternalId ?? ""
             };
         }
     }

@@ -56,7 +56,8 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("Writing activity streaks, totals and store", TestWritingActivity),
                 new KeyValuePair<string, Action>("Webnovel kit: stats, chapter page, posting text", TestWebNovelKit),
                 new KeyValuePair<string, Action>("120k words / 20 tabs stress and instant TOC jump", TestStress120k),
-                new KeyValuePair<string, Action>("Studio: Patreon stats, planner outline, snapshots, export", TestStudioCore)
+                new KeyValuePair<string, Action>("Studio: Patreon stats, planner outline, snapshots, export", TestStudioCore),
+                new KeyValuePair<string, Action>("ICS import: Google Calendar export to local routines", TestIcsImport)
             };
             bool passed = true;
             foreach (KeyValuePair<string, Action> test in tests)
@@ -1117,6 +1118,144 @@ namespace Win7Note
             {
                 try { Directory.Delete(root, true); } catch { }
             }
+        }
+
+
+        static void TestIcsImport()
+        {
+            string ics = string.Join("\r\n", new[]
+            {
+                "BEGIN:VCALENDAR",
+                "VERSION:2.0",
+                "PRODID:-//Win7Note SelfTest//EN",
+                "BEGIN:VEVENT",
+                "UID:allday-1@test",
+                "SUMMARY:Draft due\\, fi",
+                " nal plan",
+                "DESCRIPTION:Send the chapter\\nbefore noon",
+                "DTSTART;VALUE=DATE:20270210",
+                "DTEND;VALUE=DATE:20270211",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:utc-1@test",
+                "SUMMARY:Call editor",
+                "DTSTART:20270210T043000Z",
+                "DTEND:20270210T050000Z",
+                "BEGIN:VALARM",
+                "ACTION:DISPLAY",
+                "TRIGGER:-PT30M",
+                "END:VALARM",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:dhk-1@test",
+                "SUMMARY:Morning gym",
+                "DTSTART;TZID=Asia/Dhaka:20270208T080000",
+                "DTEND;TZID=Asia/Dhaka:20270208T090000",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:week-1@test",
+                "SUMMARY:Chapter club",
+                "DTSTART:20270201T180000",
+                "RRULE:FREQ=WEEKLY;BYDAY=MO,WE",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:daily3@test",
+                "SUMMARY:Word sprint",
+                "DTSTART:20270201T060000",
+                "RRULE:FREQ=DAILY;COUNT=3",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:exd@test",
+                "SUMMARY:Standup notes",
+                "DTSTART:20270201T093000",
+                "RRULE:FREQ=DAILY;COUNT=5",
+                "EXDATE:20270203T093000",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:mon-1@test",
+                "SUMMARY:Monthly royalty post",
+                "DTSTART:20270115T120000",
+                "RRULE:FREQ=MONTHLY;BYMONTHDAY=15",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:dead@test",
+                "SUMMARY:Never happened",
+                "DTSTART:20270205T100000",
+                "STATUS:CANCELLED",
+                "END:VEVENT",
+                "END:VCALENDAR"
+            });
+
+            var routines = new List<RoutineItem>();
+            IcsImportResult result = IcsImporter.ImportInto(routines, new[] { ics });
+
+            RoutineItem allday = FindRoutine(routines, "allday-1@test");
+            Assert(allday != null, "all-day event must import");
+            Assert(allday.Kind == "once" && allday.Date == "2027-02-10" && allday.Minutes == -1, "all-day fields wrong: " + allday.Kind + " " + allday.Date + " " + allday.Minutes);
+            Assert(allday.Title == "Draft due, final plan", "folded/escaped summary wrong: " + allday.Title);
+            Assert(allday.Notes.Contains("before noon"), "description must come across: " + allday.Notes);
+            Assert(allday.ReminderLeadMinutes == 15, "missing VALARM must default to a 15-minute reminder, got " + allday.ReminderLeadMinutes);
+
+            RoutineItem utc = FindRoutine(routines, "utc-1@test");
+            Assert(utc != null, "UTC event must import");
+            DateTime expectedUtc = TimeZoneInfo.ConvertTimeFromUtc(new DateTime(2027, 2, 10, 4, 30, 0, DateTimeKind.Utc), TimeZoneInfo.Local);
+            Assert(utc.Date == expectedUtc.ToString("yyyy-MM-dd") && utc.Minutes == expectedUtc.Hour * 60 + expectedUtc.Minute, "UTC event must convert to local time");
+            Assert(utc.ReminderLeadMinutes == 30, "VALARM -PT30M must become a 30-minute lead, got " + utc.ReminderLeadMinutes);
+
+            try
+            {
+                TimeZoneInfo dhaka = TimeZoneInfo.FindSystemTimeZoneById("Bangladesh Standard Time");
+                RoutineItem gym = FindRoutine(routines, "dhk-1@test");
+                Assert(gym != null, "TZID event must import");
+                DateTime expectedGym = TimeZoneInfo.ConvertTime(new DateTime(2027, 2, 8, 8, 0, 0), dhaka, TimeZoneInfo.Local);
+                Assert(gym.Date == expectedGym.ToString("yyyy-MM-dd") && gym.Minutes == expectedGym.Hour * 60 + expectedGym.Minute, "Asia/Dhaka event must convert to local time");
+            }
+            catch (TimeZoneNotFoundException) { }
+            catch (InvalidTimeZoneException) { }
+
+            RoutineItem weekly = FindRoutine(routines, "week-1@test");
+            Assert(weekly != null && weekly.Kind == "weekly", "unbounded weekly series must map natively");
+            Assert(weekly.DaysMask == ((1 << 1) | (1 << 3)), "weekly BYDAY mask wrong: " + weekly.DaysMask);
+            Assert(weekly.Minutes == 18 * 60, "weekly start time wrong: " + weekly.Minutes);
+
+            Assert(CountExternal(routines, "daily3@test|") == 3, "COUNT=3 daily series must expand to 3 routines");
+            Assert(FindDated(routines, "daily3@test|", "2027-02-03") != null, "expanded daily series must include its third day");
+            Assert(CountExternal(routines, "exd@test|") == 4, "EXDATE must drop one expanded occurrence");
+            Assert(FindDated(routines, "exd@test|", "2027-02-03") == null, "excluded date must not be imported");
+
+            int monthly = CountExternal(routines, "mon-1@test|");
+            Assert(monthly >= 24, "monthly series must expand for years ahead, got " + monthly);
+            Assert(FindDated(routines, "mon-1@test|", "2027-01-15") != null, "monthly series must start on DTSTART");
+
+            Assert(FindRoutine(routines, "dead@test") == null, "cancelled events must not import");
+            Assert(result.Skipped >= 1, "cancelled event must count as skipped");
+
+            int before = routines.Count;
+            IcsImportResult again = IcsImporter.ImportInto(routines, new[] { ics });
+            Assert(routines.Count == before, "re-import must not duplicate routines");
+            Assert(again.Added == 0 && again.Updated > 0, "re-import must update by ExternalId (added " + again.Added + ", updated " + again.Updated + ")");
+        }
+
+        static RoutineItem FindRoutine(List<RoutineItem> routines, string externalId)
+        {
+            foreach (RoutineItem item in routines)
+                if (item.ExternalId == externalId) return item;
+            return null;
+        }
+
+        static int CountExternal(List<RoutineItem> routines, string prefix)
+        {
+            int n = 0;
+            foreach (RoutineItem item in routines)
+                if (item.ExternalId != null && item.ExternalId.StartsWith(prefix)) n++;
+            return n;
+        }
+
+        static RoutineItem FindDated(List<RoutineItem> routines, string prefix, string date)
+        {
+            foreach (RoutineItem item in routines)
+                if (item.ExternalId != null && item.ExternalId.StartsWith(prefix) && item.Date == date) return item;
+            return null;
         }
 
     }
