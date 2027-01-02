@@ -7,12 +7,12 @@ using System.Windows.Forms;
 
 namespace Win7Note
 {
-    public sealed class RevisionChecklistDialog : Form
+    // Form scaffolding comes from ThemedDialog.
+    public sealed class RevisionChecklistDialog : ThemedDialog
     {
         readonly string dataDirectory;
         readonly string documentKey;
         readonly RevisionChecklist checklist;
-        readonly NotePalette palette;
         readonly List<CheckBox> checks = new List<CheckBox>();
         readonly List<TextBox> noteBoxes = new List<TextBox>();
         readonly Label progress;
@@ -20,21 +20,12 @@ namespace Win7Note
         public string InsertMarkdown;
 
         public RevisionChecklistDialog(string dataDirectory, string documentKey, string documentTitle, NotePalette palette)
+            : base(palette, string.IsNullOrWhiteSpace(documentTitle) ? "Five-pass revision checklist" : "Revision checklist — " + documentTitle, new Size(620, 610))
         {
             this.dataDirectory = dataDirectory;
             this.documentKey = documentKey ?? "";
-            this.palette = palette ?? NotePalette.Create(false);
             checklist = RevisionStore.LoadFor(dataDirectory, this.documentKey);
-
-            Text = string.IsNullOrWhiteSpace(documentTitle) ? "Five-pass revision checklist" : "Revision checklist — " + documentTitle;
-            StartPosition = FormStartPosition.CenterParent;
-            FormBorderStyle = FormBorderStyle.Sizable;
-            ShowInTaskbar = false;
-            ClientSize = new Size(620, 610);
             MinimumSize = new Size(520, 480);
-            BackColor = this.palette.Panel;
-            ForeColor = this.palette.Text;
-            Font = new Font("Segoe UI", 9f);
 
             // Header
             var header = new Panel { Dock = DockStyle.Top, Height = 72, Padding = new Padding(18, 14, 18, 6), BackColor = this.palette.Panel };

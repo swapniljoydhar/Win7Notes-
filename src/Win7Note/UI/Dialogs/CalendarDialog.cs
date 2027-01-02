@@ -8,7 +8,8 @@ namespace Win7Note
 {
     // Writer's calendar: month view with scheduled days bolded, an agenda for the
     // selected day, tick-off checkboxes, and quick presets. Edits persist immediately.
-    public sealed class CalendarDialog : Form
+    // Form scaffolding comes from ThemedDialog.
+    public sealed class CalendarDialog : ThemedDialog
     {
         sealed class AgendaRow
         {
@@ -18,7 +19,6 @@ namespace Win7Note
         }
 
         readonly List<RoutineItem> items;
-        readonly NotePalette palette;
         readonly Action persist;
         readonly string notesRoot;
         readonly MonthCalendar calendar;
@@ -35,24 +35,15 @@ namespace Win7Note
         public DateTime SessionOccurrence { get; private set; }
 
         public CalendarDialog(List<RoutineItem> items, NotePalette palette, Action persist, string notesRoot)
+            : base(palette, "Calendar & Routine", new Size(920, 600))
         {
             this.items = items ?? new List<RoutineItem>();
-            this.palette = palette ?? NotePalette.Create(false);
             this.persist = persist ?? delegate { };
             this.notesRoot = notesRoot ?? "";
             titleFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
             timeFont = new Font("Segoe UI", 9f, FontStyle.Bold);
             smallFont = new Font("Segoe UI", 8f);
-
-            Text = "Calendar & Routine";
-            StartPosition = FormStartPosition.CenterParent;
-            FormBorderStyle = FormBorderStyle.Sizable;
-            ShowInTaskbar = false;
-            ClientSize = new Size(920, 600);
             MinimumSize = new Size(720, 460);
-            BackColor = this.palette.Panel;
-            ForeColor = this.palette.Text;
-            Font = new Font("Segoe UI", 9f);
 
             var header = new Panel { Dock = DockStyle.Top, Height = 62, Padding = new Padding(18, 10, 18, 4), BackColor = this.palette.Panel };
             header.Controls.Add(UIHelpers.MakeDialogTitle(this.palette, "Calendar & routine"));
