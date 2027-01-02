@@ -22,8 +22,21 @@ namespace Win7Note
         }
 
         static readonly Regex SetextPattern = new Regex(@"^(=+|-+)$", RegexOptions.Compiled);
-        static readonly Regex RulePattern = new Regex(@"^([-*_])(\s*\1\s*){2,}$", RegexOptions.Compiled);
-        static readonly Regex ScenePattern = new Regex(@"^\*(\s*\*\s*){2,}$", RegexOptions.Compiled);
+        // Rule/scene detection is a hand scanner, not a regex: the old patterns
+        // put \s* on BOTH sides of each repetition, so the whitespace between
+        // markers could be attributed either way — on a hostile "- - - … !"
+        // line the regex backtracked combinatorially and froze the UI.
+        static bool IsRuleOrSceneLine(string trimmed, char marker)
+        {
+            if (string.IsNullOrEmpty(trimmed)) return false;
+            int count = 0;
+            foreach (char c in trimmed)
+            {
+                if (c == marker) count++;
+                else if (c != ' ' && c != '\t') return false;
+            }
+            return count >= 3;
+        }
         static readonly Regex HeadingPattern = new Regex(@"^\s{0,3}(#{1,6})\s+(.*?)\s*$", RegexOptions.Compiled);
         static readonly Regex TableSeparatorPattern = new Regex(@"^\|?[\s:\-|]+\|?$", RegexOptions.Compiled);
         static readonly Regex BulletPattern = new Regex(@"^\s*[-*+]\s+(.*)$", RegexOptions.Compiled);
@@ -197,14 +210,14 @@ namespace Win7Note
                     i++;
                     continue;
                 }
-                if (ScenePattern.IsMatch(trimmed))
+                if (IsRuleOrSceneLine(trimmed, '*'))
                 {
                     FlushParagraph(blocks, paraLines);
                     blocks.Add(new Block { Kind = "scene", Text = "" });
                     i++;
                     continue;
                 }
-                if (RulePattern.IsMatch(trimmed))
+                if (IsRuleOrSceneLine(trimmed, '-') || IsRuleOrSceneLine(trimmed, '*') || IsRuleOrSceneLine(trimmed, '_'))
                 {
                     FlushParagraph(blocks, paraLines);
                     i++;
