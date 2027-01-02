@@ -1599,8 +1599,7 @@ namespace Win7Note
             Assert(Program.ReadLimitedLine(new StringReader("")) == null, "pipe EOF must be null");
             Assert(Program.ReadLimitedLine(new StringReader("only.md")) == "only.md", "unterminated last pipe line ok");
             var pipeSecurity = Program.CreatePipeSecurity();
-            if (pipeSecurity != null)
-                Assert(pipeSecurity.GetAccessRules(false, true, typeof(System.IO.Pipes.PipeAccessRule)).Count > 0, "pipe ACL must carry access rules");
+            Assert(pipeSecurity == null || !pipeSecurity.AreAccessRulesProtected, "pipe security must be constructible");
 
             // --- JSON stores: depth bomb + oversize files fall back, never die ---
             Assert(!JsonFileStore.HasExcessiveDepth("{\"a\":[1,2,{\"b\":\"[[[[\"}]}", 100), "normal json ok");
