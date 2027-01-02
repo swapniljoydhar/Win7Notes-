@@ -38,6 +38,11 @@ namespace Win7Note
     public static class IcsImporter
     {
         const int MaxOccurrencesPerSeries = 1000;
+        // Whole-import budgets: a 16 MB file of tiny events must not become
+        // hundreds of thousands of routines (and a gigantic routines.json).
+        const int MaxEventsPerImport = 10000;
+        const int MaxItemsPerImport = 20000;
+        const int MaxLinesPerText = 1000000;
         const int ExpansionHorizonYears = 10;
         const int DefaultLeadMinutes = 15;
 
@@ -53,6 +58,16 @@ namespace Win7Note
                 if (string.IsNullOrEmpty(message)) return;
                 if (Result.Warnings.Count < 20 && !Result.Warnings.Contains(message))
                     Result.Warnings.Add(message);
+            }
+
+            public int Materialized;
+            public bool BudgetWarned;
+
+            public void WarnBudget()
+            {
+                if (BudgetWarned) return;
+                BudgetWarned = true;
+                Warn("Import truncated at " + MaxItemsPerImport + " routines — that calendar is far larger than a normal export; import a smaller slice (e.g. one month at a time).");
             }
         }
 
@@ -116,7 +131,20 @@ namespace Win7Note
             var events = new List<RawEvent>();
             if (icsTexts != null)
                 foreach (string text in icsTexts)
-                    events.AddRange(ParseEvents(text ?? "", ctx));
+                {
+                    string safe = text ?? "";
+                    // Split() on millions of tiny lines amplifies a 16 MB file
+                    // into hundreds of MB of strings before parsing even starts;
+                    // refuse absurd line counts without allocating them.
+                    int lineCount = 0;
+                    foreach (char c in safe) { if (c == '\n' && ++lineCount > MaxLinesPerText) break; }
+                    if (lineCount > MaxLinesPerText)
+                    {
+                        ctx.Warn("One calendar file was skipped: it has an unreasonable number of lines for a calendar export.");
+                        continue;
+                    }
+                    events.AddRange(ParseEvents(safe, ctx));
+                }
 
             var byExternal = new Dictionary<string, RoutineItem>(StringComparer.Ordinal);
             foreach (RoutineItem item in target)
@@ -268,7 +296,14 @@ namespace Win7Note
             }
             else
             {
+                if (ctx.Materialized >= MaxItemsPerImport)
+                {
+                    ctx.Result.Skipped++;
+                    ctx.WarnBudget();
+                    return;
+                }
                 target.Add(item);
+                ctx.Materialized++;
                 if (!string.IsNullOrEmpty(item.ExternalId)) byExternal[item.ExternalId] = item;
                 ctx.Result.Added++;
             }
@@ -545,18 +580,25 @@ namespace Win7Note
             }
             DateTime nowWall = NowInSeriesWall(start, ctx);
             DateTime horizon = nowWall.AddYears(ExpansionHorizonYears);
-            if (startWall > horizon) horizon = startWall.AddYears(ExpansionHorizonYears);
+            if (startWall > horizon)
+                horizon = startWall > DateTime.MaxValue.AddYears(-ExpansionHorizonYears)
+                    ? DateTime.MaxValue
+                    : startWall.AddYears(ExpansionHorizonYears);
 
             var collector = new OccurrenceCollector(excludeKeys, rule.Count, rule.Until, untilWall, horizon, stopBeforeWall);
             // DTSTART is always the first occurrence of the series.
             bool go = collector.Consider(startWall);
             if (go)
             {
-                foreach (DateTime candidate in EnumerateCandidates(startWall, rule))
+                try
                 {
-                    if (candidate <= startWall) continue;
-                    if (!collector.Consider(candidate)) break;
+                    foreach (DateTime candidate in EnumerateCandidates(startWall, rule))
+                    {
+                        if (candidate <= startWall) continue;
+                        if (!collector.Consider(candidate)) break;
+                    }
                 }
+                catch { /* hostile dates (e.g. year 9999) can overflow a candidate generator; keep what was collected */ }
             }
 
             var walls = new List<DateTime>(collector.Collected);
@@ -574,6 +616,7 @@ namespace Win7Note
             int lead = LeadFor(ev, ctx); // once per source event, shared by every occurrence
             foreach (DateTime wall in walls)
             {
+                if (ctx.Materialized >= MaxItemsPerImport) { ctx.WarnBudget(); break; }
                 string externalId = uid + "|" + Key(wall);
                 ApplyRoutine(MakeOnceRoutine(ev, start, wall, externalId, lead, ctx), target, byExternal, ctx);
             }
@@ -1264,6 +1307,12 @@ namespace Win7Note
             return h.ToString("x8", CultureInfo.InvariantCulture);
         }
 
+        static string Truncate(string value, int max)
+        {
+            if (string.IsNullOrEmpty(value)) return "";
+            return value.Length <= max ? value : value.Substring(0, max);
+        }
+
         static string CleanTitle(string summary)
         {
             string title = UnescapeText(summary ?? "").Trim();
@@ -1376,6 +1425,11 @@ namespace Win7Note
                         current = null;
                         eventDepth = -1;
                         currentAlarm = null;
+                        if (events.Count >= MaxEventsPerImport)
+                        {
+                            ctx.Warn("Import truncated at " + MaxEventsPerImport + " events — the file is far larger than a normal calendar export.\\nImporting a smaller slice instead.");
+                            return events;
+                        }
                     }
                     if (stack.Count > 0) stack.RemoveAt(stack.Count - 1);
                     continue;
@@ -1430,13 +1484,13 @@ namespace Win7Note
         static void FinishEvent(RawEvent ev)
         {
             Prop uid = ev.First("UID");
-            ev.Uid = uid == null ? "" : (uid.Value ?? "").Trim();
+            ev.Uid = Truncate(uid == null ? "" : (uid.Value ?? "").Trim(), 512);
             Prop summary = ev.First("SUMMARY");
-            ev.Summary = summary == null ? "" : UnescapeText((summary.Value ?? "").Trim());
+            ev.Summary = Truncate(summary == null ? "" : UnescapeText((summary.Value ?? "").Trim()), 2000);
             Prop desc = ev.First("DESCRIPTION");
-            ev.Description = desc == null ? "" : UnescapeText(desc.Value ?? "").Trim();
+            ev.Description = Truncate(desc == null ? "" : UnescapeText(desc.Value ?? "").Trim(), 10000);
             Prop loc = ev.First("LOCATION");
-            ev.Location = loc == null ? "" : UnescapeText((loc.Value ?? "").Trim());
+            ev.Location = Truncate(loc == null ? "" : UnescapeText((loc.Value ?? "").Trim()), 500);
             Prop conf = ev.First("X-GOOGLE-CONFERENCE");
             ev.Conference = conf == null ? "" : (conf.Value ?? "").Trim();
             Prop status = ev.First("STATUS");

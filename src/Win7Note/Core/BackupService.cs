@@ -10,6 +10,11 @@ namespace Win7Note
     public static class BackupService
     {
 
+        // A notebooks folder accidentally pointed at a whole drive must not turn
+        // "backup" into an unbounded disk walk + giant zip.
+        const int MaxBackupFiles = 50000;
+        const long MaxBackupBytes = 8L * 1024 * 1024 * 1024;
+
         public static string BackupDirectory(string dataDirectory)
         {
             try
@@ -45,14 +50,15 @@ namespace Win7Note
                 using (var archive = new ZipArchive(stream, ZipArchiveMode.Create))
                 {
                     int count = 0;
-                    AddDirectory(archive, root, "notes", skipInsideNotes, ref count);
-                    AddAppFile(archive, dataDirectory, "notepad-session.json", "app/notepad-session.json", ref count);
-                    AddAppFile(archive, dataDirectory, "revision-checklist.json", "app/revision-checklist.json", ref count);
-                    AddAppFile(archive, dataDirectory, "revision-checklists.json", "app/revision-checklists.json", ref count);
-                    AddAppFile(archive, dataDirectory, "routines.json", "app/routines.json", ref count);
-                    AddAppFile(archive, dataDirectory, "writing-activity.json", "app/writing-activity.json", ref count);
-                    AddAppFile(archive, dataDirectory, "release-log.json", "app/release-log.json", ref count);
-                    AddAppFile(archive, dataDirectory, "sticky-notes.json", "app/sticky-notes.json", ref count);
+                    long totalBytes = 0;
+                    AddDirectory(archive, root, "notes", skipInsideNotes, ref count, ref totalBytes);
+                    AddAppFile(archive, dataDirectory, "notepad-session.json", "app/notepad-session.json", ref count, ref totalBytes);
+                    AddAppFile(archive, dataDirectory, "revision-checklist.json", "app/revision-checklist.json", ref count, ref totalBytes);
+                    AddAppFile(archive, dataDirectory, "revision-checklists.json", "app/revision-checklists.json", ref count, ref totalBytes);
+                    AddAppFile(archive, dataDirectory, "routines.json", "app/routines.json", ref count, ref totalBytes);
+                    AddAppFile(archive, dataDirectory, "writing-activity.json", "app/writing-activity.json", ref count, ref totalBytes);
+                    AddAppFile(archive, dataDirectory, "release-log.json", "app/release-log.json", ref count, ref totalBytes);
+                    AddAppFile(archive, dataDirectory, "sticky-notes.json", "app/sticky-notes.json", ref count, ref totalBytes);
                     fileCount = count;
                 }
                 File.Move(temp, zipPath);
@@ -64,7 +70,7 @@ namespace Win7Note
             }
         }
 
-        static void AddDirectory(ZipArchive archive, string directory, string entryPrefix, string skipDirectory, ref int count)
+        static void AddDirectory(ZipArchive archive, string directory, string entryPrefix, string skipDirectory, ref int count, ref long totalBytes)
         {
             string[] files;
             try { files = Directory.GetFiles(directory); }
@@ -73,6 +79,11 @@ namespace Win7Note
             foreach (string file in files)
             {
                 if (PathSafety.IsReparsePoint(file)) continue;
+                if (count >= MaxBackupFiles) throw new InvalidOperationException("Backup stopped: the notebooks folder has too many files (limit " + MaxBackupFiles + "). Move clutter out of it, then try again.");
+                long fileLength = 0;
+                try { fileLength = new FileInfo(file).Length; } catch { }
+                totalBytes += fileLength;
+                if (totalBytes > MaxBackupBytes) throw new InvalidOperationException("Backup stopped: the notebooks folder is larger than 8 GB. Move large files and attachments out of it, then try again.");
                 try
                 {
                     string entryName = entryPrefix + "/" + Path.GetFileName(file);
@@ -93,16 +104,18 @@ namespace Win7Note
                 if (!string.IsNullOrEmpty(skipDirectory) && string.Equals(Path.GetFullPath(child), skipDirectory, StringComparison.OrdinalIgnoreCase)) continue;
                 string name = Path.GetFileName(child);
                 if (PathSafety.IsSkippedDirectory(name)) continue;
-                AddDirectory(archive, child, entryPrefix + "/" + name, skipDirectory, ref count);
+                AddDirectory(archive, child, entryPrefix + "/" + name, skipDirectory, ref count, ref totalBytes);
             }
         }
 
-        static void AddAppFile(ZipArchive archive, string dataDirectory, string fileName, string entryName, ref int count)
+        static void AddAppFile(ZipArchive archive, string dataDirectory, string fileName, string entryName, ref int count, ref long totalBytes)
         {
+            string path = Path.Combine(dataDirectory ?? "", fileName);
+            if (!File.Exists(path)) return;
+            try { totalBytes += new FileInfo(path).Length; } catch { }
+            if (totalBytes > MaxBackupBytes) throw new InvalidOperationException("Backup stopped: the notebooks folder is larger than 8 GB. Move large files and attachments out of it, then try again.");
             try
             {
-                string path = Path.Combine(dataDirectory ?? "", fileName);
-                if (!File.Exists(path)) return;
                 ZipArchiveEntry entry = archive.CreateEntry(entryName, CompressionLevel.Optimal);
                 using (Stream input = File.OpenRead(path))
                 using (Stream output = entry.Open()) input.CopyTo(output);

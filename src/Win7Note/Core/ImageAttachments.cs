@@ -28,12 +28,63 @@ namespace Win7Note
             return Path.Combine(notesRoot ?? "", "attachments");
         }
 
+        // A dropped/picked/pasted picture is decoded (and, in the reading view,
+        // re-encoded into RTF) on the UI thread: without caps a hostile or
+        // accidental mega-image (decompression bomb) hangs or OOMs the app.
+        public const long MaxImageFileBytes = 64L * 1024 * 1024;
+        public const long MaxImagePixels = 50000000L; // 50 megapixels
+
+        public static bool IsWithinPixelLimit(int width, int height)
+        {
+            if (width <= 0 || height <= 0) return false;
+            return (long)width * height <= MaxImagePixels;
+        }
+
+        // Pre-decode verdict for the reading view: refuse oversized files, and
+        // (where the format is decodable here) images whose header claims more
+        // pixels than we are willing to rasterize. Undecodable formats fall
+        // through to the existing decode attempt, which alt-texts on failure.
+        public static bool IsAcceptableImageFileForRender(string path)
+        {
+            try
+            {
+                if (new FileInfo(path).Length > MaxImageFileBytes) return false;
+            }
+            catch { return false; }
+            try
+            {
+                using (Image probe = Image.FromFile(path))
+                {
+                    if (!IsWithinPixelLimit(probe.Width, probe.Height)) return false;
+                }
+            }
+            catch { }
+            return true;
+        }
+
+        static bool IsNetworkPath(string path)
+        {
+            return !string.IsNullOrEmpty(path) && (path.StartsWith("\\\\") || path.StartsWith("//"));
+        }
+
         public static string SaveImageFile(string sourcePath, string notesRoot, DateTime stamp)
         {
             string dir = AttachmentsDirectory(notesRoot);
             Directory.CreateDirectory(dir);
             string ext = Path.GetExtension(sourcePath).ToLowerInvariant();
             if (string.IsNullOrEmpty(ext)) ext = ".png";
+            if (new FileInfo(sourcePath).Length > MaxImageFileBytes)
+                throw new InvalidOperationException("That image file is larger than 64 MB — too large to insert safely.");
+            try
+            {
+                using (Image probe = Image.FromFile(sourcePath))
+                {
+                    if (!IsWithinPixelLimit(probe.Width, probe.Height))
+                        throw new InvalidOperationException("That image is larger than 50 megapixels — too large to insert safely.");
+                }
+            }
+            catch (InvalidOperationException) { throw; }
+            catch { /* not decodable here (e.g. WebP on older Windows): copy proceeds, reading view alt-texts it */ }
             string dest = UniquePath(dir, stamp, SanitizeFileName(Path.GetFileNameWithoutExtension(sourcePath)), ext);
             File.Copy(sourcePath, dest, false);
             return dest;
@@ -41,6 +92,9 @@ namespace Win7Note
 
         public static string SaveImage(Image image, string notesRoot, DateTime stamp)
         {
+            if (image == null) throw new ArgumentNullException("image");
+            if (!IsWithinPixelLimit(image.Width, image.Height))
+                throw new InvalidOperationException("That image is larger than 50 megapixels — too large to insert safely.");
             string dir = AttachmentsDirectory(notesRoot);
             Directory.CreateDirectory(dir);
             string dest = UniquePath(dir, stamp, "pasted-image", ".png");
@@ -143,19 +197,38 @@ namespace Win7Note
             Uri uri;
             if (Uri.TryCreate(trimmed, UriKind.Absolute, out uri) && uri.IsAbsoluteUri)
             {
-                if (uri.Scheme == "file") return uri.LocalPath;
-                return null;
+                if (uri.Scheme != "file") return null;
+                // file://server/share would make the reading view (or a viewer
+                // launch) authenticate to a foreign SMB server (NTLM leak).
+                return IsNetworkPath(uri.LocalPath) ? null : uri.LocalPath;
             }
             string decoded;
             try { decoded = Uri.UnescapeDataString(trimmed); } catch { decoded = trimmed; }
             try
             {
-                if (Path.IsPathRooted(decoded)) return Path.GetFullPath(decoded);
+                if (Path.IsPathRooted(decoded))
+                {
+                    if (IsNetworkPath(decoded)) return null;
+                    return Path.GetFullPath(decoded);
+                }
                 string baseDir = string.IsNullOrEmpty(noteDirectory) ? "." : noteDirectory;
                 string local = decoded.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
                 return Path.GetFullPath(Path.Combine(baseDir, local));
             }
             catch { return null; }
+        }
+
+        // Scoped variant for passive rendering (reading view): a note must not
+        // be able to pull arbitrary local pictures (outside the notebooks
+        // folder and outside its own folder) onto the screen just by being
+        // opened in F9. Explicit Ctrl+click opens keep the unscoped resolve.
+        public static string ResolveImagePath(string target, string noteDirectory, string notesRoot)
+        {
+            string resolved = ResolveImagePath(target, noteDirectory);
+            if (resolved == null) return null;
+            if (PathSafety.IsWithin(notesRoot, resolved, true)) return resolved;
+            if (!string.IsNullOrEmpty(noteDirectory) && PathSafety.IsWithin(noteDirectory, resolved, true)) return resolved;
+            return null;
         }
     }
 }

@@ -51,7 +51,11 @@ namespace Win7Note
                     {
                         e.Handled = true;
                         e.SuppressKeyPress = true;
-                        editor.SelectedText = clip;
+                        // The clipboard string is already paid for; shoving a
+                        // 100 MB paste into the RichTextBox is not (its internal
+                        // per-character structures would hang/OOM the editor).
+                        if (clip.Length > 4000000) ShowStatusMessage("That pasted text is too large to insert (over 4 million characters).");
+                        else editor.SelectedText = clip;
                     }
                 }
             }
@@ -69,6 +73,11 @@ namespace Win7Note
                 using (Image image = Clipboard.GetImage())
                 {
                     if (image == null) return;
+                    if (!ImageAttachments.IsWithinPixelLimit(image.Width, image.Height))
+                    {
+                        ShowStatusMessage("That image is too large to insert (over 50 megapixels).");
+                        return;
+                    }
                     string dest = ImageAttachments.SaveImage(image, settings.NotesFolder, DateTime.Now);
                     InsertImageMarkdown(dest, "Pasted image");
                 }
@@ -84,7 +93,12 @@ namespace Win7Note
                 dialog.Filter = "Images (*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp)|*.png;*.jpg;*.jpeg;*.gif;*.bmp;*.webp|All files (*.*)|*.*";
                 dialog.Multiselect = true;
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
-                foreach (string file in dialog.FileNames) InsertImageFile(file);
+                int inserted = 0;
+                foreach (string file in dialog.FileNames)
+                {
+                    if (inserted >= 50) { ShowStatusMessage("Only the first 50 images were inserted — re-run to add more."); break; }
+                    if (InsertImageFile(file)) inserted++;
+                }
             }
             if (!documentViewOn) editor.Focus();
         }
@@ -135,7 +149,12 @@ namespace Win7Note
             editor.Focus();
             editor.SelectionStart = editor.GetCharIndexFromPosition(client);
             editor.SelectionLength = 0;
-            foreach (string p in paths) InsertImageFile(p);
+            int inserted = 0;
+            foreach (string p in paths)
+            {
+                if (inserted >= 50) { ShowStatusMessage("Only the first 50 dropped images were inserted."); break; }
+                if (InsertImageFile(p)) inserted++;
+            }
             return true;
         }
 
@@ -183,8 +202,10 @@ namespace Win7Note
             if (!MarkdownLinks.TryParseAt(editor.Text ?? "", index, out target, out isImage)) return;
             try
             {
-                Uri uri;
-                if (Uri.TryCreate(target, UriKind.Absolute, out uri) && uri.IsAbsoluteUri && uri.Scheme != "file")
+                // http/https/mailto only: Process.Start with any other scheme
+                // invokes its registered protocol handler (msdt:, search-ms:,
+                // custom apps) — code execution by Ctrl+click on a hostile note.
+                if (MarkdownLinks.IsSafeExternalUrl(target))
                 {
                     Process.Start(new ProcessStartInfo(target) { UseShellExecute = true });
                     return;
@@ -204,8 +225,11 @@ namespace Win7Note
         // as an RTF \pict PNG blip via SelectedRtf (no clipboard side effects).
         bool DocAppendImage(string target, int srcIndex)
         {
-            string fullPath = ImageAttachments.ResolveImagePath(target, CurrentNoteDirectory());
+            // Passive rendering is scoped: F9 must not pull pictures from
+            // outside the notebooks/own folder just because a note says so.
+            string fullPath = ImageAttachments.ResolveImagePath(target, CurrentNoteDirectory(), settings.NotesFolder);
             if (fullPath == null || !File.Exists(fullPath)) return false;
+            if (!ImageAttachments.IsAcceptableImageFileForRender(fullPath)) return false;
             try
             {
                 using (var source = new Bitmap(fullPath))

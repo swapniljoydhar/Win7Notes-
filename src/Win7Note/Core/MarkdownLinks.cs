@@ -39,6 +39,22 @@ namespace Win7Note
             return false;
         }
 
+        // Only ordinary web/mail schemes may ever be handed to the shell from
+        // note text. Anything else (msdt:, search-ms:, custom app protocols,
+        // javascript:, data:) is refused: Process.Start on an arbitrary scheme
+        // invokes whatever protocol handler is registered for it.
+        public static bool IsSafeExternalUrl(string target)
+        {
+            if (string.IsNullOrEmpty(target)) return false;
+            if (target.Trim() != target) return false; // padding/control smuggling
+            foreach (char c in target) if (c <= ' ') return false;
+            Uri uri;
+            if (!Uri.TryCreate(target, UriKind.Absolute, out uri) || !uri.IsAbsoluteUri) return false;
+            return string.Equals(uri.Scheme, "http", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(uri.Scheme, "https", StringComparison.OrdinalIgnoreCase)
+                || string.Equals(uri.Scheme, "mailto", StringComparison.OrdinalIgnoreCase);
+        }
+
         public static bool IsNoteFile(string path)
         {
             string ext = Path.GetExtension(path ?? "");

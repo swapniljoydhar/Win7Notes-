@@ -10,6 +10,38 @@ namespace Win7Note
     // save behaviour can never drift between files again.
     internal static class JsonFileStore
     {
+        // Store files are our own state, but a corrupt or planted file must not
+        // be able to OOM startup (unbounded read) or stack-overflow the parser
+        // (100k-deep [[[[… nesting is not a catchable exception in .NET).
+        internal const long MaxStoreBytes = 128L * 1024 * 1024;
+        internal const int MaxJsonDepth = 100;
+
+        internal static bool HasExcessiveDepth(string json, int maxDepth)
+        {
+            if (string.IsNullOrEmpty(json)) return false;
+            int depth = 0;
+            bool inString = false;
+            bool escaped = false;
+            foreach (char c in json)
+            {
+                if (inString)
+                {
+                    if (escaped) escaped = false;
+                    else if (c == '\\') escaped = true;
+                    else if (c == '"') inString = false;
+                    continue;
+                }
+                if (c == '"') inString = true;
+                else if (c == '{' || c == '[')
+                {
+                    depth++;
+                    if (depth > maxDepth) return true;
+                }
+                else if (c == '}' || c == ']') { if (depth > 0) depth--; }
+            }
+            return false;
+        }
+
         public static JavaScriptSerializer CreateSerializer()
         {
             return new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
@@ -27,8 +59,11 @@ namespace Win7Note
         {
             try
             {
-                if (!File.Exists(path)) return null;
-                return CreateSerializer().Deserialize<T>(File.ReadAllText(path));
+                var info = new FileInfo(path);
+                if (!info.Exists || info.Length > MaxStoreBytes) return null;
+                string text = File.ReadAllText(path);
+                if (HasExcessiveDepth(text, MaxJsonDepth)) return null;
+                return CreateSerializer().Deserialize<T>(text);
             }
             catch { return null; }
         }

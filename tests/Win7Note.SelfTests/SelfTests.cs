@@ -1559,6 +1559,117 @@ namespace Win7Note
                 var list = new List<RoutineItem>();
                 IcsImporter.ImportInto(list, new List<string> { doc }); // must not throw
             }
+
+            // --- Shell protocol handlers must never execute from note text ---
+            Assert(!MarkdownLinks.IsSafeExternalUrl("msdt:/id%20PCWDiagnostic"), "msdt: must be refused");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("search-ms:query=foo"), "search-ms: must be refused");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("javascript:alert(1)"), "javascript: refused");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("data:text/html,<script>1</script>"), "data: refused");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("file:///C:/Windows/win.ini"), "file: is not an external url");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("custom-app://launch"), "custom protocol refused");
+            Assert(!MarkdownLinks.IsSafeExternalUrl(" http://example.com"), "padded url refused");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("http://exa mple.com"), "space-in-url refused");
+            Assert(MarkdownLinks.IsSafeExternalUrl("https://example.com/x"), "https allowed");
+            Assert(MarkdownLinks.IsSafeExternalUrl("HTTPS://example.com/x"), "uppercase scheme allowed");
+            Assert(MarkdownLinks.IsSafeExternalUrl("mailto:a@b.com"), "mailto allowed");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("example.com/path"), "relative is not external");
+
+            // --- UNC / network paths never resolve (SMB/NTLM leak via F9 or viewer) ---
+            Assert(ImageAttachments.ResolveImagePath(@"\\evil.example\share\a.png", @"C:\notes") == null, "UNC must not resolve");
+            Assert(ImageAttachments.ResolveImagePath("file://evil.example/share/a.png", @"C:\notes") == null, "file:// UNC must not resolve");
+            Assert(ImageAttachments.ResolveImagePath("//evil.example/share/a.png", @"C:\notes") == null, "protocol-relative UNC must not resolve");
+
+            // --- Scoped resolution for passive rendering ---
+            Assert(ImageAttachments.ResolveImagePath("../attachments/a.png", @"C:\notes\ch", @"C:\notes") == @"C:\notes\attachments\a.png", "scoped inside root ok");
+            Assert(ImageAttachments.ResolveImagePath("../../secret.png", @"C:\notes\ch", @"C:\notes") == null, "scoped escape refused");
+            Assert(ImageAttachments.ResolveImagePath(@"D:\media\a.png", @"C:\notes", @"C:\notes") == null, "scoped absolute outside refused");
+
+            // --- Image bombs: pixel limit pure checks ---
+            Assert(ImageAttachments.IsWithinPixelLimit(6000, 4000), "24MP ok");
+            Assert(!ImageAttachments.IsWithinPixelLimit(10000, 5001), "over-50MP refused");
+            Assert(!ImageAttachments.IsWithinPixelLimit(0, 100), "zero width refused");
+            Assert(!ImageAttachments.IsWithinPixelLimit(-5, 100), "negative refused");
+
+            // --- Pipe reader: overlong lines dropped, normal lines intact ---
+            using (var sr = new StringReader("short.md\n" + new string('x', 5000) + "\nnever.md\n"))
+            {
+                Assert(Program.ReadLimitedLine(sr) == "short.md", "pipe line 1 must pass");
+                Assert(Program.ReadLimitedLine(sr) == null, "overlong pipe line must be dropped");
+            }
+            Assert(Program.ReadLimitedLine(new StringReader("")) == null, "pipe EOF must be null");
+            Assert(Program.ReadLimitedLine(new StringReader("only.md")) == "only.md", "unterminated last pipe line ok");
+            var pipeSecurity = Program.CreatePipeSecurity();
+            if (pipeSecurity != null)
+                Assert(pipeSecurity.GetAccessRules(true).Count > 0, "pipe ACL must carry access rules");
+
+            // --- JSON stores: depth bomb + oversize files fall back, never die ---
+            Assert(!JsonFileStore.HasExcessiveDepth("{\"a\":[1,2,{\"b\":\"[[[[\"}]}", 100), "normal json ok");
+            Assert(JsonFileStore.HasExcessiveDepth(new string('[', 5000), 100), "deep nesting detected");
+            Assert(!JsonFileStore.HasExcessiveDepth("{\"a\":\"\\\"[[[[[[\"}", 100), "brackets inside strings ignored");
+            string jsonRoot = TempDirectory("jsonhostile");
+            try
+            {
+                string mainPath = Path.Combine(jsonRoot, "store.json");
+                File.WriteAllText(mainPath + ".bak", "{\"a\":\"b\"}");
+                using (var fs = new FileStream(mainPath, FileMode.CreateNew, FileAccess.Write))
+                    fs.SetLength(JsonFileStore.MaxStoreBytes + 1);
+                var fallback = JsonFileStore.LoadWithBackup<Dictionary<string, string>>(mainPath);
+                Assert(fallback != null && fallback["a"] == "b", "oversize main store must fall back to .bak");
+
+                File.WriteAllText(mainPath, new string('[', 5000) + new string(']', 5000));
+                var fallback2 = JsonFileStore.LoadWithBackup<Dictionary<string, string>>(mainPath);
+                Assert(fallback2 != null && fallback2["a"] == "b", "depth-bomb main store must fall back to .bak");
+            }
+            finally
+            {
+                try { Directory.Delete(jsonRoot, true); } catch { }
+            }
+
+            // --- Markdown regex floods must stay fast ---
+            var mdWatch = System.Diagnostics.Stopwatch.StartNew();
+            SafeMarkdown.ToHtml(new string('-', 60000) + "!", "t");
+            var starText = new StringBuilder();
+            for (int i = 0; i < 20000; i++) starText.Append("**a");
+            SafeMarkdown.ToHtml(starText.ToString(), "t");
+            var ruleText = new StringBuilder();
+            for (int i = 0; i < 30000; i++) ruleText.Append("- ");
+            ruleText.Append('!');
+            PostingText.Convert(ruleText.ToString(), false);
+            mdWatch.Stop();
+            Assert(mdWatch.ElapsedMilliseconds < 5000, "markdown floods must stay fast: " + mdWatch.ElapsedMilliseconds + "ms");
+
+            // --- ICS whole-import budgets ---
+            var floodItems = new List<RoutineItem>();
+            var floodSb = new StringBuilder("BEGIN:VCALENDAR\r\n");
+            for (int i = 0; i < 12000; i++)
+                floodSb.Append("BEGIN:VEVENT\r\nUID:e").Append(i).Append("\r\nDTSTART:20270101T090000\r\nSUMMARY:E").Append(i).Append("\r\nEND:VEVENT\r\n");
+            floodSb.Append("END:VCALENDAR");
+            IcsImporter.ImportInto(floodItems, new List<string> { floodSb.ToString() });
+            Assert(floodItems.Count <= 10000, "event budget must cap imports, got " + floodItems.Count);
+
+            var seriesItems = new List<RoutineItem>();
+            var seriesSb = new StringBuilder("BEGIN:VCALENDAR\r\n");
+            for (int i = 0; i < 100; i++)
+                seriesSb.Append("BEGIN:VEVENT\r\nUID:s").Append(i).Append("\r\nDTSTART:20270101T090000\r\nSUMMARY:S").Append(i).Append("\r\nRRULE:FREQ=DAILY;COUNT=1000\r\nEND:VEVENT\r\n");
+            seriesSb.Append("END:VCALENDAR");
+            IcsImporter.ImportInto(seriesItems, new List<string> { seriesSb.ToString() });
+            Assert(seriesItems.Count > 0 && seriesItems.Count <= 20000, "materialized budget must cap expansion, got " + seriesItems.Count);
+
+            var lineFlood = new StringBuilder();
+            for (int i = 0; i < 1000001; i++) lineFlood.Append("x\n");
+            var lineItems = new List<RoutineItem>();
+            IcsImporter.ImportInto(lineItems, new List<string> { lineFlood.ToString() });
+            Assert(lineItems.Count == 0, "line-flood text must be skipped wholesale");
+
+            // Year-9999 DTSTART + oversized summary: bounded, truncated, no throw.
+            var edgeItems = new List<RoutineItem>();
+            string edgeDoc = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:edge\r\nDTSTART:99991231T090000\r\nSUMMARY:" + new string('x', 5000) + "\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nEND:VCALENDAR";
+            IcsImporter.ImportInto(edgeItems, new List<string> { edgeDoc });
+            foreach (RoutineItem it in edgeItems) Assert(it.Title == null || it.Title.Length <= 500, "edge title must be truncated");
+
+            var longItems = new List<RoutineItem>();
+            IcsImporter.ImportInto(longItems, new List<string> { "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:long\r\nDTSTART:20270101T090000\r\nSUMMARY:" + new string('y', 5000) + "\r\nEND:VEVENT\r\nEND:VCALENDAR" });
+            Assert(longItems.Count == 1 && longItems[0].Title.Length <= 500, "long summary must truncate to title cap");
         }
 
     }
