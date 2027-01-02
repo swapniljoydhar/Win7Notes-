@@ -121,7 +121,10 @@ namespace Win7Note
             buttons.Controls.Add(startButton);
             footer.Controls.Add(buttons);
             Controls.Add(footer);
-            AcceptButton = doneButton;
+            // Enter must never silently mark a routine complete: the safe default is
+            // snooze (reversible), and Esc dismisses without touching DoneDates.
+            AcceptButton = snoozeButton;
+            CancelButton = dismissButton;
 
             soundTimer = new Timer { Interval = 2600 };
             soundTimer.Tick += delegate { try { SystemSounds.Exclamation.Play(); } catch { } };
@@ -134,7 +137,7 @@ namespace Win7Note
                     soundTimer.Start();
                 }
             };
-            FormClosed += delegate { soundTimer.Stop(); soundTimer.Dispose(); };
+            FormClosed += delegate { soundTimer.Stop(); };
         }
 
         protected override void Dispose(bool disposing)

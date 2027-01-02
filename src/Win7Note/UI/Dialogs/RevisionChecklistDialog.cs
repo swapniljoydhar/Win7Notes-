@@ -16,6 +16,7 @@ namespace Win7Note
         readonly List<CheckBox> checks = new List<CheckBox>();
         readonly List<TextBox> noteBoxes = new List<TextBox>();
         readonly Label progress;
+        string lastSaveError;
         public string InsertMarkdown;
 
         public RevisionChecklistDialog(string dataDirectory, string documentKey, string documentTitle, NotePalette palette)
@@ -91,13 +92,29 @@ namespace Win7Note
             Controls.Add(header);
             Controls.Add(footer);
             UpdateProgress();
-            FormClosing += delegate { SaveAll(); };
+            FormClosing += delegate(object sender, FormClosingEventArgs e)
+            {
+                SaveAll();
+                if (lastSaveError != null)
+                {
+                    DialogResult answer = MessageBox.Show(this,
+                        "Failed to save the revision checklist:\n\n" + lastSaveError +
+                        "\n\nClose anyway and lose these changes?",
+                        "Save failed", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
+                    if (answer != DialogResult.Yes) e.Cancel = true;
+                }
+            };
         }
 
         void UpdateProgress()
         {
             progress.Text = checklist.Completed + " of " + checklist.Passes.Count + " passes complete";
             progress.ForeColor = checklist.Completed == checklist.Passes.Count ? palette.Accent : palette.Muted;
+            if (lastSaveError != null)
+            {
+                progress.Text += "  ·  last save failed — changes are at risk";
+                progress.ForeColor = palette.Accent;
+            }
         }
 
         void SaveAll()
@@ -110,10 +127,17 @@ namespace Win7Note
             SaveQuietly();
         }
 
+        // Autosave stays silent while it works, but a failure is recorded and shown —
+        // a checklist that cannot be saved must never disappear without the writer knowing.
         void SaveQuietly()
         {
-            try { RevisionStore.SaveFor(dataDirectory, documentKey, checklist); }
-            catch { }
+            try
+            {
+                RevisionStore.SaveFor(dataDirectory, documentKey, checklist);
+                lastSaveError = null;
+            }
+            catch (Exception ex) { lastSaveError = ex.Message; }
+            UpdateProgress();
         }
     }
 }

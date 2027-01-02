@@ -23,6 +23,7 @@ namespace Win7Note
         readonly Font titleFont = new Font("Segoe UI", 9f, FontStyle.Bold);
         readonly Font bodyFont = new Font("Segoe UI", 10f);
         readonly Font smallFont = new Font("Segoe UI", 8.5f);
+        readonly Font glyphFont = new Font("Segoe UI Symbol", 9f);
 
         readonly Panel titlePanel;
         readonly Label titleLabel;
@@ -203,7 +204,7 @@ namespace Win7Note
             {
                 Text = glyph,
                 FlatStyle = FlatStyle.Flat,
-                Font = new Font("Segoe UI Symbol", 9f),
+                Font = glyphFont,
                 Size = new Size(22, 22),
                 Location = new Point(x, 3),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right,
@@ -420,6 +421,7 @@ namespace Win7Note
                 titleFont.Dispose();
                 bodyFont.Dispose();
                 smallFont.Dispose();
+                glyphFont.Dispose();
                 if (saveTimer != null) saveTimer.Dispose();
             }
             base.Dispose(disposing);

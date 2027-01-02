@@ -14,6 +14,9 @@ namespace Win7Note
         public int Words;
         public bool Posted;
         public bool PatreonPosted;
+        // Chapter text, retained only when Compute is called with keepChapterText.
+        // ManuscriptOutline reuses it instead of re-reading every file from disk.
+        public string Text;
     }
 
     // Serialized-work statistics for a webnovel manuscript: chapters in reading
@@ -69,6 +72,13 @@ namespace Win7Note
 
         public static ManuscriptStats Compute(string root)
         {
+            return Compute(root, false);
+        }
+
+        // keepChapterText retains each chapter's text on its ChapterEntry so callers
+        // that need the content (ManuscriptOutline) do not pay a second full read.
+        public static ManuscriptStats Compute(string root, bool keepChapterText)
+        {
             var stats = new ManuscriptStats();
             string normalizedRoot = PathSafety.NormalizeRoot(root);
             if (normalizedRoot.Length == 0 || !Directory.Exists(normalizedRoot)) return stats;
@@ -95,18 +105,19 @@ namespace Win7Note
                 int words = 0;
                 bool posted = false;
                 bool patreonPosted = false;
+                string text = null;
                 try
                 {
                     var info = new FileInfo(entry.FullPath);
                     if (info.Exists && info.Length <= MaxChapterBytes)
                     {
-                        string text = File.ReadAllText(entry.FullPath);
+                        text = File.ReadAllText(entry.FullPath);
                         words = WordCounter.Count(text);
                         posted = IsPostedText(text);
                         patreonPosted = IsPatreonPostedText(text);
                     }
                 }
-                catch { }
+                catch { text = null; }
                 if (posted) stats.PostedCount++;
                 if (patreonPosted) stats.PatreonCount++;
                 stats.Chapters.Add(new ChapterEntry
@@ -117,7 +128,8 @@ namespace Win7Note
                     Number = ChapterNumber(entry.Title),
                     Words = words,
                     Posted = posted,
-                    PatreonPosted = patreonPosted
+                    PatreonPosted = patreonPosted,
+                    Text = keepChapterText ? text : null
                 });
             }
 

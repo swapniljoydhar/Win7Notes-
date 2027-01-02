@@ -866,13 +866,14 @@ namespace Win7Note
                 StopAndDisposeTimer(sprintTimer);
                 StopAndDisposeTimer(routineTimer);
                 if (activeReminder != null) { activeReminder.Close(); activeReminder = null; }
-                foreach (StickyNoteForm form in stickyForms)
-                {
-                    form.AllowClose = true;
-                    form.Close();
-                    form.Dispose();
-                }
+                // Close fires FormClosed, which removes the form from stickyForms —
+                // iterating the live list there would throw. Detach a copy first.
+                List<StickyNoteForm> formsToClose = new List<StickyNoteForm>(stickyForms);
                 stickyForms.Clear();
+                foreach (StickyNoteForm form in formsToClose)
+                {
+                    try { form.AllowClose = true; form.Close(); form.Dispose(); } catch { }
+                }
                 DisposeDocumentViewFonts();
                 if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); trayIcon = null; }
                 if (floatingBar != null) { floatingBar.Dispose(); floatingBar = null; }

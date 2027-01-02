@@ -3,8 +3,12 @@ bin/
 obj/
 dist/
 *.exe
+*.dll
 *.pdb
 selftest.log
+build.log
+buildtests.log
+Release/
 
 # IDE files
 .vs/

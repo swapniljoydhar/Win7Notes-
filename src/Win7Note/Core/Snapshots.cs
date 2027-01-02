@@ -69,9 +69,12 @@ namespace Win7Note
                     return path;
                 }
             }
-            string fallback = Path.Combine(directory, MakeFileName(title, when));
-            SessionStore.WriteAtomic(fallback, text ?? "");
-            return fallback;
+            // 60 snapshots of one chapter inside 60 seconds means something is looping.
+            // Never overwrite an existing snapshot: give this one a unique title suffix
+            // (still parseable by TryParseFileName) instead of destroying the writer's copy.
+            string unique = Path.Combine(directory, MakeFileName(title + " (" + Guid.NewGuid().ToString("N").Substring(0, 6) + ")", when));
+            SessionStore.WriteAtomic(unique, text ?? "");
+            return unique;
         }
 
         public static List<SnapshotEntry> ListForChapter(string notesRoot, string chapterTitle)

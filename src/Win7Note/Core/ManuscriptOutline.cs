@@ -51,12 +51,13 @@ namespace Win7Note
             string normalizedRoot = PathSafety.NormalizeRoot(root);
             if (normalizedRoot.Length == 0 || !Directory.Exists(normalizedRoot)) return outline;
 
-            ManuscriptStats stats = ManuscriptStats.Compute(normalizedRoot);
+            // keepChapterText: Stats already read every chapter file — reuse its text
+            // instead of a second unbounded full-disk pass over the manuscript.
+            ManuscriptStats stats = ManuscriptStats.Compute(normalizedRoot, true);
             var byFolder = new Dictionary<string, OutlineVolume>(StringComparer.OrdinalIgnoreCase);
             foreach (ChapterEntry entry in stats.Chapters)
             {
-                string text = "";
-                try { text = File.ReadAllText(entry.FullPath); } catch { }
+                string text = entry.Text ?? "";
                 var chapter = new OutlineChapter
                 {
                     Title = entry.Title,

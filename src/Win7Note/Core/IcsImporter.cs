@@ -1427,7 +1427,7 @@ namespace Win7Note
                         currentAlarm = null;
                         if (events.Count >= MaxEventsPerImport)
                         {
-                            ctx.Warn("Import truncated at " + MaxEventsPerImport + " events — the file is far larger than a normal calendar export.\\nImporting a smaller slice instead.");
+                            ctx.Warn("Import truncated at " + MaxEventsPerImport + " events — the file is far larger than a normal calendar export. Importing a smaller slice instead.");
                             return events;
                         }
                     }

@@ -49,6 +49,10 @@ namespace Win7Note
             return PathSafety.SafeFileName(target.Trim() + ".md") != null;
         }
 
+        // Resolution runs on the UI thread when a link is followed, so the walk is
+        // capped like FileFinder: a pathological tree must not freeze the window.
+        const int MaxVisitedEntries = 20000;
+
         // Finds a note on disk under notesRoot by file name (without extension), breadth-first,
         // ignoring reparse points, tool folders and anything outside the root.
         public static string ResolveOnDisk(string notesRoot, string rawTarget)
@@ -60,6 +64,7 @@ namespace Win7Note
             string root = PathSafety.NormalizeRoot(notesRoot);
             if (root.Length == 0 || !Directory.Exists(root)) return null;
 
+            int visited = 0;
             var queue = new Queue<string>();
             queue.Enqueue(root);
             while (queue.Count > 0)
@@ -70,6 +75,7 @@ namespace Win7Note
                 catch { files = new string[0]; }
                 foreach (string file in files)
                 {
+                    if (++visited > MaxVisitedEntries) return null;
                     string extension = Path.GetExtension(file);
                     bool note = false;
                     foreach (string candidate in NoteExtensions)
