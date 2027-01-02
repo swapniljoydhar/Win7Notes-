@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+  <!-- version must match <AssemblyVersion> in Directory.Build.props (the single
+       source of truth for the SDK/Win32 resource); bump both together. -->
   <assemblyIdentity
     version="2.19.0.0"
     processorArchitecture="*"

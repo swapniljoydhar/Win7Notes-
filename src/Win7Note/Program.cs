@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
-using System.Runtime.InteropServices;
 using System.Security.AccessControl;
 using System.Security.Principal;
 using System.Text;
@@ -20,8 +19,10 @@ namespace Win7Note
         const string ActivateEventName = "Local\\Win7Note-Activate";
         const string OpenFilesPipeName = "Win7Note.OpenFiles";
 
-        [DllImport("user32.dll")]
-        static extern bool SetProcessDPIAware();
+        // No SetProcessDPIAware() here on purpose: the embedded manifest
+        // (Assets\Win7Note.exe.manifest) declares PerMonitorV2, so the process is
+        // already DPI-aware at creation. The old runtime call was a contradictory
+        // no-op — Windows refuses to re-mark an already-aware process.
 
         [STAThread]
         static void Main(string[] args)
@@ -33,7 +34,6 @@ namespace Win7Note
                     "Win7Note", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
-            try { SetProcessDPIAware(); } catch { }
             bool startInTray = false;
             string dataDirectory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Win7Note");
             var files = new List<string>();

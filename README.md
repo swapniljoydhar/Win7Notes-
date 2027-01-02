@@ -87,8 +87,10 @@ Write `[[Character Name]]` anywhere. Double-click to follow — opens existing n
 
 ## Themes
 
-- **Light** — Warm cream paper, walnut ink, amber accent
-- **Dark** — Warm charcoal, parchment editor, amber accent
+Modern neutral Windows 11-style surfaces — greys carry the chrome, one blue accent does all the talking, and depth comes from 1px borders instead of gradients.
+
+- **Light** — Neutral grey surfaces, white editor, blue accent (`#005FB8`)
+- **Dark** — Charcoal grey surfaces, dark editor (`#1E1E1E`), bright blue accent (`#4DA3FF`)
 - **System** — Follows Windows "Choose your mode" setting
 
 ## Behavior Notes
