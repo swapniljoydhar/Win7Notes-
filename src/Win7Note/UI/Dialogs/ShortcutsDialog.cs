@@ -40,7 +40,7 @@ namespace Win7Note
             KeyPreview = true;
 
             var header = new Panel { Dock = DockStyle.Top, Height = 64, Padding = new Padding(18, 12, 18, 4), BackColor = this.palette.Panel };
-            var title = new Label { Text = "Keyboard shortcuts", Font = new Font("Georgia", 16f), ForeColor = this.palette.Text, AutoSize = true, Location = new Point(16, 8) };
+            var title = UIHelpers.MakeDialogTitle(this.palette, "Keyboard shortcuts", 16f, FontStyle.Regular, 16, 8);
             var subtitle = new Label { Text = "Filter by action or key. Esc closes.", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 38) };
             header.Controls.Add(title);
             header.Controls.Add(subtitle);

@@ -51,7 +51,7 @@ namespace Win7Note
             Font = new Font("Segoe UI", 9f);
 
             var header = new Panel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(18, 10, 18, 4), BackColor = this.palette.Panel };
-            header.Controls.Add(new Label { Text = Text, Font = new Font("Georgia", 16f), ForeColor = this.palette.Text, AutoSize = true, Location = new Point(16, 6) });
+            header.Controls.Add(UIHelpers.MakeDialogTitle(this.palette, Text));
             header.Controls.Add(new Label { Text = "A writing appointment with yourself — Win7Note will remind you.", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 34) });
             Controls.Add(header);
 

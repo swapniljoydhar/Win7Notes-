@@ -38,7 +38,7 @@ namespace Win7Note
 
             // Header
             var header = new Panel { Dock = DockStyle.Top, Height = 72, Padding = new Padding(18, 14, 18, 6), BackColor = this.palette.Panel };
-            var title = new Label { Text = "Five-pass revision checklist", Font = new Font("Georgia", 16f), ForeColor = this.palette.Text, AutoSize = true, Location = new Point(16, 10) };
+            var title = UIHelpers.MakeDialogTitle(this.palette, "Five-pass revision checklist", 16f, FontStyle.Regular, 16, 10);
             var subtitle = new Label { Text = (string.IsNullOrWhiteSpace(documentTitle) ? "Big picture to final proofread. Notes save automatically, one pass at a time." : "For " + documentTitle + " — big picture to final proofread. Progress is saved per manuscript."), ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 42) };
             header.Controls.Add(title);
             header.Controls.Add(subtitle);

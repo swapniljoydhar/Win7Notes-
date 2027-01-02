@@ -55,7 +55,7 @@ namespace Win7Note
             Font = new Font("Segoe UI", 9f);
 
             var header = new Panel { Dock = DockStyle.Top, Height = 62, Padding = new Padding(18, 10, 18, 4), BackColor = this.palette.Panel };
-            header.Controls.Add(new Label { Text = "Calendar & routine", Font = new Font("Georgia", 16f), ForeColor = this.palette.Text, AutoSize = true, Location = new Point(16, 6) });
+            header.Controls.Add(UIHelpers.MakeDialogTitle(this.palette, "Calendar & routine"));
             header.Controls.Add(new Label { Text = "Your writing appointments. Bold days have a routine — alarms ring from the tray even when the window is hidden.", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 36) });
             Controls.Add(header);
 

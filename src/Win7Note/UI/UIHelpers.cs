@@ -25,6 +25,22 @@ namespace Win7Note
             return frame;
         }
 
+        // The Georgia dialog title seven dialogs used to hand-roll line by line:
+        // one family, one colour, one place to change if the look ever moves on.
+        // Geometry defaults match the common header; pass x/y for the outliers.
+        public static Label MakeDialogTitle(NotePalette palette, string text, float size = 16f,
+            FontStyle style = FontStyle.Regular, int x = 16, int y = 6)
+        {
+            return new Label
+            {
+                Text = text,
+                Font = new Font("Georgia", size, style),
+                ForeColor = palette.Text,
+                AutoSize = true,
+                Location = new Point(x, y)
+            };
+        }
+
         // The standard dialog button every dialog used to hand-roll: flat, 30px tall,
         // neutral by default, solid accent when primary. autoSize dialogs (About,
         // Calendar, Reminder) size to their caption with 10px side padding.

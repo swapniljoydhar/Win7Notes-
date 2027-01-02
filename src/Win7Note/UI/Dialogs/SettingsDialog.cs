@@ -69,7 +69,7 @@ namespace Win7Note
             Font = new Font("Segoe UI", 9f);
 
             var header = new Panel { Dock = DockStyle.Top, Height = 64, Padding = new Padding(18, 12, 18, 4), BackColor = this.palette.Panel };
-            header.Controls.Add(new Label { Text = "Settings", Font = new Font("Georgia", 16f), ForeColor = this.palette.Text, AutoSize = true, Location = new Point(16, 8) });
+            header.Controls.Add(UIHelpers.MakeDialogTitle(this.palette, "Settings", 16f, FontStyle.Regular, 16, 8));
             header.Controls.Add(new Label { Text = "Appearance, editing, window and notes. Saving applies everything immediately.", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 38) });
             Controls.Add(header);
 

@@ -32,7 +32,7 @@ namespace Win7Note
             Font = new Font("Segoe UI", 9f);
 
             var header = new Panel { Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Location = new Point(0, 0), Size = new Size(520, 64), BackColor = this.palette.Panel };
-            header.Controls.Add(new Label { Text = "Snapshots — " + (chapterTitle ?? ""), Font = new Font("Georgia", 15f), ForeColor = this.palette.Text, AutoSize = true, Location = new Point(16, 6) });
+            header.Controls.Add(UIHelpers.MakeDialogTitle(this.palette, "Snapshots — " + (chapterTitle ?? ""), 15f));
             header.Controls.Add(new Label { Text = "Point-in-time copies of this chapter. Restoring auto-snapshots the current text first.", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 38) });
             Controls.Add(header);
 

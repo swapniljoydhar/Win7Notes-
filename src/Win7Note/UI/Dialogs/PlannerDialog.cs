@@ -46,7 +46,7 @@ namespace Win7Note
             Font = new Font("Segoe UI", 9f);
 
             var header = new Panel { Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Location = new Point(0, 0), Size = new Size(880, 64), BackColor = this.palette.Panel };
-            header.Controls.Add(new Label { Text = "Novel planner", Font = new Font("Georgia", 16f), ForeColor = this.palette.Text, AutoSize = true, Location = new Point(16, 6) });
+            header.Controls.Add(UIHelpers.MakeDialogTitle(this.palette, "Novel planner"));
             header.Controls.Add(new Label { Text = "Binder outline and corkboard from your real files. Double-click a chapter or scene to open it there.", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 38) });
             outlineButton = UIHelpers.MakeDialogButton("Binder outline", this.palette, false);
             outlineButton.Size = new Size(104, 30);
