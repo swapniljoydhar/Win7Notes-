@@ -43,6 +43,7 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("Markdown preview XSS blocked", TestSafeMarkdownXss),
                 new KeyValuePair<string, Action>("Markdown preview renders safe syntax", TestSafeMarkdownRender),
                 new KeyValuePair<string, Action>("Word counter and sprint clock", TestWordCountAndSprint),
+                new KeyValuePair<string, Action>("Sprint session state machine", TestSprintSession),
                 new KeyValuePair<string, Action>("Beat-sheet and character templates", TestTemplates),
                 new KeyValuePair<string, Action>("Revision checklist atomic persistence", TestRevisionChecklist),
                 new KeyValuePair<string, Action>("One-click zip backup", TestBackup),
@@ -463,6 +464,27 @@ namespace Win7Note
             Assert(html.Contains("<ol>") && html.Contains("<li>first</li>"), "Ordered list must render");
             Assert(html.Contains("<blockquote>quote</blockquote>") && html.Contains("<hr>"), "Quote and rule must render");
             Assert(html.Contains("<pre><code>var x = 1 &lt; 2;"), "Code fence must be encoded");
+        }
+
+        static void TestSprintSession()
+        {
+            var session = new SprintSession();
+            Assert(!session.Running && session.Remaining == 0 && session.IsIdle, "fresh sprint is idle");
+            Assert(session.Toggle(5, 100), "toggle starts (minutes clamp to 10+)");
+            Assert(session.Running && session.Remaining == 600 && session.TotalSeconds == 600, "start uses clamped minutes");
+            Assert(session.StartWords == 100, "start records the word baseline");
+            Assert(!session.Tick(120) && session.Remaining == 599, "tick decrements and reports not-complete");
+            Assert(!session.Toggle(25, 120) && !session.Running, "second toggle pauses");
+            Assert(session.Remaining == 599, "pause keeps the remaining time");
+            Assert(session.Toggle(25, 130) && session.Remaining == 599, "resume does not reset the clock");
+            bool completed = false;
+            for (int i = 0; i < 700 && !completed; i++) completed = session.Tick(150);
+            Assert(completed && !session.Running && session.Remaining == 0, "sprint completes exactly at zero");
+            Assert(session.Result != null && session.Result.StartsWith("Sprint done") && session.Result.EndsWith("+50 words"),
+                "completion result records the delta, got: " + session.Result);
+            Assert(session.WordsDelta(150) == 50, "words delta math");
+            session.Reset();
+            Assert(session.IsIdle && session.Result == null && session.Remaining == 0, "reset clears state");
         }
 
         static void TestWordCountAndSprint()

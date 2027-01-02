@@ -18,11 +18,7 @@ namespace Win7Note
         ToolStripStatusLabel statusSprint;
         ContextMenuStrip sprintMenu;
         Timer sprintTimer;
-        int sprintRemaining;
-        int sprintTotalSeconds;
-        int sprintStartWords;
-        bool sprintRunning;
-        string sprintResult;
+        readonly SprintSession sprint = new SprintSession();
 
         Panel privacyOverlay;
         Label privacyMessage;
@@ -132,43 +128,27 @@ namespace Win7Note
         void UpdateSprintLabel()
         {
             if (statusSprint == null) return;
-            if (sprintRunning) statusSprint.Text = "Sprint " + SprintClock.Format(sprintRemaining);
-            else if (sprintRemaining > 0) statusSprint.Text = "Sprint paused " + SprintClock.Format(sprintRemaining);
-            else if (!string.IsNullOrEmpty(sprintResult)) statusSprint.Text = sprintResult;
+            if (sprint.Running) statusSprint.Text = "Sprint " + SprintClock.Format(sprint.Remaining);
+            else if (sprint.Remaining > 0) statusSprint.Text = "Sprint paused " + SprintClock.Format(sprint.Remaining);
+            else if (!string.IsNullOrEmpty(sprint.Result)) statusSprint.Text = sprint.Result;
             else statusSprint.Text = "Sprint " + SprintClock.Format(SprintClock.ClampMinutes(settings == null ? 25 : settings.SprintMinutes) * 60);
             statusSprint.ToolTipText = "Click to start or pause. Right-click to choose 10–60 minutes.";
-            if (palette != null) statusSprint.LinkColor = sprintRunning ? palette.Accent : palette.Text;
+            if (palette != null) statusSprint.LinkColor = sprint.Running ? palette.Accent : palette.Text;
             RefreshWriterZoneSprint();
         }
 
         bool ToggleSprint()
         {
-            if (sprintRunning)
-            {
-                sprintRunning = false;
-                sprintTimer.Stop();
-            }
-            else
-            {
-                if (sprintRemaining <= 0)
-                {
-                    sprintRemaining = SprintClock.ClampMinutes(settings.SprintMinutes) * 60;
-                    sprintTotalSeconds = sprintRemaining;
-                    sprintStartWords = current == null ? 0 : current.WordCount;
-                    sprintResult = null;
-                }
-                sprintRunning = true;
-                sprintTimer.Start();
-            }
+            bool running = sprint.Toggle(settings.SprintMinutes, current == null ? 0 : current.WordCount);
+            if (running) sprintTimer.Start();
+            else sprintTimer.Stop();
             UpdateSprintLabel();
-            return sprintRunning;
+            return running;
         }
 
         void ResetSprint()
         {
-            sprintRunning = false;
-            sprintRemaining = 0;
-            sprintResult = null;
+            sprint.Reset();
             if (sprintTimer != null) sprintTimer.Stop();
             UpdateSprintLabel();
         }
@@ -177,9 +157,9 @@ namespace Win7Note
         {
             settings.SprintMinutes = SprintClock.ClampMinutes(minutes);
             sessionDirty = true;
-            if (!sprintRunning && sprintRemaining <= 0)
+            if (sprint.IsIdle)
             {
-                sprintResult = null;
+                sprint.ClearResult();
                 UpdateSprintLabel();
             }
             ShowStatusMessage("Sprint length set to " + settings.SprintMinutes + " minutes.");
@@ -187,31 +167,28 @@ namespace Win7Note
 
         void SprintTimerTick()
         {
-            if (!sprintRunning) return;
-            sprintRemaining = Math.Max(0, sprintRemaining - 1);
-            if (sprintRemaining > 0)
+            if (!sprint.Running) return;
+            int wordsNow = current == null ? 0 : current.WordCount;
+            if (!sprint.Tick(wordsNow))
             {
                 UpdateSprintLabel();
                 return;
             }
-            sprintRunning = false;
             sprintTimer.Stop();
-            int wordsNow = current == null ? 0 : current.WordCount;
-            int delta = wordsNow - sprintStartWords;
-            sprintResult = "Sprint done · " + (delta >= 0 ? "+" : "") + delta.ToString("N0") + " words";
+            int delta = wordsNow - sprint.StartWords;
             if (routineSessionGoalWords > 0 && routineSessionDocument != null && current == routineSessionDocument)
             {
                 int sessionDelta = current.WordCount - routineSessionStartWords;
                 if (sessionDelta >= routineSessionGoalWords)
                 {
-                    sprintResult += " · session goal reached ✓";
+                    sprint.Result += " · session goal reached ✓";
                     routineSessionCelebrated = true;
                 }
                 else
-                    sprintResult += " · " + Math.Max(0, sessionDelta).ToString("N0") + " of " + routineSessionGoalWords.ToString("N0") + " session goal";
+                    sprint.Result += " · " + Math.Max(0, sessionDelta).ToString("N0") + " of " + routineSessionGoalWords.ToString("N0") + " session goal";
             }
             UpdateSprintLabel();
-            ShowStatusMessage("Sprint complete (" + Math.Max(1, sprintTotalSeconds / 60) + " min) — " + (delta >= 0 ? "+" : "") + delta.ToString("N0") + " words.");
+            ShowStatusMessage("Sprint complete (" + Math.Max(1, sprint.TotalSeconds / 60) + " min) — " + SprintSession.FormatDelta(delta) + ".");
             try { SystemSounds.Asterisk.Play(); } catch { }
         }
 

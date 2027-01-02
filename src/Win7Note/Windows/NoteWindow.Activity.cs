@@ -245,10 +245,10 @@ namespace Win7Note
                     }
                 }
 
-                if (item.SprintMinutes > 0 && !sprintRunning && sprintRemaining <= 0)
+                if (item.SprintMinutes > 0 && sprint.IsIdle)
                     SetSprintMinutes(item.SprintMinutes);
                 BeginRoutineSession(item, occurrence);
-                if (startSprint && !sprintRunning) ToggleSprint();
+                if (startSprint && !sprint.Running) ToggleSprint();
                 RefreshWriterZoneSprint();
                 RefreshWriterZoneAgenda();
                 return true;

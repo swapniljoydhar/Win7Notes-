@@ -533,8 +533,8 @@ namespace Win7Note
         void RefreshWriterZoneSprint()
         {
             if (zoneSprintTime == null || settings == null) return;
-            int total = sprintTotalSeconds > 0 ? sprintTotalSeconds : SprintClock.ClampMinutes(settings.SprintMinutes) * 60;
-            int remaining = sprintRemaining > 0 ? sprintRemaining : total;
+            int total = sprint.TotalSeconds > 0 ? sprint.TotalSeconds : SprintClock.ClampMinutes(settings.SprintMinutes) * 60;
+            int remaining = sprint.Remaining > 0 ? sprint.Remaining : total;
             zoneSprintTime.Text = SprintClock.Format(remaining);
             int done = total - remaining;
             if (done < 0) done = 0;
@@ -542,7 +542,7 @@ namespace Win7Note
             zoneSprintBar.Maximum = Math.Max(1, total);
             zoneSprintBar.Value = done;
             if (zoneSprintToggle != null)
-                zoneSprintToggle.Text = sprintRunning ? "Pause" : (sprintRemaining > 0 ? "Resume" : "Start sprint");
+                zoneSprintToggle.Text = sprint.Running ? "Pause" : (sprint.Remaining > 0 ? "Resume" : "Start sprint");
             bool hasSession = routineSessionGoalWords > 0 && routineSessionDocument != null;
             bool sessionHere = hasSession && current == routineSessionDocument;
             int sessionDelta = sessionHere ? RoutineSessionDelta() : 0;
@@ -555,14 +555,14 @@ namespace Win7Note
             string sessionSuffix = !hasSession ? "" : sessionHere
                 ? (goalMet ? " · goal reached ✓" : " · goal " + sessionDelta.ToString("N0") + "/" + routineSessionGoalWords.ToString("N0"))
                 : " · goal is set in " + routineSessionDocument.Title;
-            if (!string.IsNullOrEmpty(sprintResult) && !sprintRunning && sprintRemaining <= 0)
-                zoneSprintState.Text = sprintResult;
-            else if (sprintRunning)
+            if (!string.IsNullOrEmpty(sprint.Result) && sprint.IsIdle)
+                zoneSprintState.Text = sprint.Result;
+            else if (sprint.Running)
             {
-                int delta = (current == null ? 0 : current.WordCount) - sprintStartWords;
-                zoneSprintState.Text = "Writing… " + (delta >= 0 ? "+" : "") + delta.ToString("N0") + " words this sprint" + sessionSuffix;
+                int delta = (current == null ? 0 : current.WordCount) - sprint.StartWords;
+                zoneSprintState.Text = "Writing… " + SprintSession.FormatDelta(delta) + " this sprint" + sessionSuffix;
             }
-            else if (sprintRemaining > 0)
+            else if (sprint.Remaining > 0)
                 zoneSprintState.Text = "Paused — resume when ready." + sessionSuffix;
             else
                 zoneSprintState.Text = sessionHere ? "Session goal: " + sessionDelta.ToString("N0") + " / " + routineSessionGoalWords.ToString("N0") + " words" + (goalMet ? " ✓" : "") : "Ready when you are.";
