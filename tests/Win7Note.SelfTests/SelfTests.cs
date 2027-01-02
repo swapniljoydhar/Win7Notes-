@@ -65,7 +65,8 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("Modern neutral theme palettes", TestModernTheme),
                 new KeyValuePair<string, Action>("Image attachments: save, reference, resolve", TestImageAttachments),
                 new KeyValuePair<string, Action>("Markdown link-at-caret parsing", TestMarkdownLinks),
-                new KeyValuePair<string, Action>("Hostile inputs: XSS, traversal, floods, bad dates", TestHostileInputs)
+                new KeyValuePair<string, Action>("Hostile inputs: XSS, traversal, floods, bad dates", TestHostileInputs),
+                new KeyValuePair<string, Action>("Dialog construction smoke (layout safe)", TestDialogConstruction)
             };
             bool passed = true;
             foreach (KeyValuePair<string, Action> test in tests)
@@ -1700,6 +1701,50 @@ namespace Win7Note
             var longItems = new List<RoutineItem>();
             IcsImporter.ImportInto(longItems, new List<string> { "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:long\r\nDTSTART:20270101T090000\r\nSUMMARY:" + new string('y', 5000) + "\r\nEND:VEVENT\r\nEND:VCALENDAR" });
             Assert(longItems.Count == 1 && longItems[0].Title.Length <= 500, "long summary must truncate to title cap");
+        }
+
+        // Every dialog must survive construction with real layout bounds: a
+        // SplitContainer whose min sizes exceed its pre-dock width throws in
+        // ApplyPanel2MinSize (CalendarDialog shipped that crash once).
+        static void TestDialogConstruction()
+        {
+            string root = TempDirectory("dialogs");
+            Directory.CreateDirectory(root);
+            try
+            {
+                NotePalette palette = NotePalette.Create(false);
+                using (var dialog = new CalendarDialog(new List<RoutineItem>(), palette, null, root))
+                {
+                    bool sawSplit = false;
+                    foreach (Control control in dialog.Controls)
+                    {
+                        SplitContainer split = control as SplitContainer;
+                        if (split == null) continue;
+                        sawSplit = true;
+                        Assert(split.Panel1MinSize == 300 && split.Panel2MinSize == 340, "calendar split min sizes drifted");
+                        Assert(split.Width >= split.Panel1MinSize + split.Panel2MinSize, "calendar split too narrow at construction: " + split.Width);
+                        Assert(split.SplitterDistance >= split.Panel1MinSize && split.SplitterDistance <= split.Width - split.Panel2MinSize, "calendar splitter distance out of range: " + split.SplitterDistance);
+                    }
+                    Assert(sawSplit, "calendar body split missing");
+                }
+                using (new ShortcutsDialog(palette)) { }
+                using (var dialog = new QuickOpenDialog(root, palette)) { }
+                using (new JumpToHeadingDialog(new List<TocEntry>(), palette)) { }
+                using (new SettingsDialog(new AppSettings { NotesFolder = root }, palette, false)) { }
+                using (new PlannerDialog(null, palette)) { }
+                using (new RoutineEditDialog(null, DateTime.Today, root, palette)) { }
+                using (new RevisionChecklistDialog(root, "key", "Chapter 1", palette)) { }
+                using (new SnapshotsDialog("Chapter 1", new List<SnapshotEntry>(), palette)) { }
+                using (var editor = new RichTextBox())
+                using (new SpellCheckDialog(editor, new List<SpellingIssue>(), palette)) { }
+                using (new AboutDialog("2.19.0", palette)) { }
+                using (new ReminderDialog(new RoutineItem { Title = "Write" }, DateTime.Today.AddHours(9), false, palette)) { }
+                using (new StickyNoteForm(new StickyNoteItem { Text = "Scratch" }, palette, null, null, null, null, null)) { }
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
         }
 
     }

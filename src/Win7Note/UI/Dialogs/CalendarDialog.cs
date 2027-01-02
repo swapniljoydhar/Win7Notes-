@@ -51,9 +51,12 @@ namespace Win7Note
             Controls.Add(header);
 
             var body = new SplitContainer { Dock = DockStyle.Fill, SplitterWidth = 6, FixedPanel = FixedPanel.Panel1, BackColor = this.palette.Panel };
+            Controls.Add(body);
+            // Min sizes need the panel docked to real bounds; a fresh SplitContainer
+            // is 150px wide and ApplyPanel2MinSize re-validates SplitterDistance,
+            // which throws while Panel1MinSize cannot fit in 150px.
             body.Panel1MinSize = 300;
             body.Panel2MinSize = 340;
-            Controls.Add(body);
 
             // --- Left: month calendar + actions + presets ---
             calendar = new MonthCalendar
