@@ -8,7 +8,8 @@ namespace Win7Note
     // Novel planner: a Scrivener-style binder (volumes -> chapters -> scenes
     // with word counts, posting status and synopses) plus a corkboard of
     // chapter index cards. Double-click anything to open that chapter/scene.
-    public sealed class PlannerDialog : Form
+    // Form scaffolding comes from ThemedDialog.
+    public sealed class PlannerDialog : ThemedDialog
     {
         sealed class RowTag
         {
@@ -16,7 +17,6 @@ namespace Win7Note
             public int HeadingIndex;
         }
 
-        readonly NotePalette palette;
         readonly List<Font> ownedFonts = new List<Font>();
         readonly ListView outlineList;
         readonly FlowLayoutPanel corkPanel;
@@ -30,20 +30,11 @@ namespace Win7Note
         public string SelectedAction { get; private set; }
 
         public PlannerDialog(ManuscriptOutline outline, NotePalette palette)
+            : base(palette, "Novel planner — binder & corkboard", new Size(880, 560))
         {
-            this.palette = palette ?? NotePalette.Create(false);
             SelectedHeadingIndex = -1;
             SelectedAction = "open";
-
-            Text = "Novel planner — binder & corkboard";
-            StartPosition = FormStartPosition.CenterParent;
-            FormBorderStyle = FormBorderStyle.Sizable;
-            ShowInTaskbar = false;
-            ClientSize = new Size(880, 560);
             MinimumSize = new Size(640, 420);
-            BackColor = this.palette.Panel;
-            ForeColor = this.palette.Text;
-            Font = new Font("Segoe UI", 9f);
 
             var header = new Panel { Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Location = new Point(0, 0), Size = new Size(880, 64), BackColor = this.palette.Panel };
             header.Controls.Add(UIHelpers.MakeDialogTitle(this.palette, "Novel planner"));

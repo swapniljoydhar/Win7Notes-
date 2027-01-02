@@ -7,11 +7,11 @@ namespace Win7Note
     // Themed settings form consolidating options that used to live only in menus.
     // The caller applies the edited values (see NoteWindow.ShowSettings); a newly
     // chosen editor font is transferred via SelectedFont/ReleaseFont ownership.
-    public sealed class SettingsDialog : Form
+    // Form scaffolding comes from ThemedDialog.
+    public sealed class SettingsDialog : ThemedDialog
     {
         static readonly int[] SprintOptions = { 10, 15, 20, 25, 30, 40, 45, 60 };
 
-        readonly NotePalette palette;
         RadioButton themeLight;
         RadioButton themeDark;
         RadioButton themeSystem;
@@ -53,20 +53,11 @@ namespace Win7Note
         public int ChapterWordTargetValue { get; private set; }
 
         public SettingsDialog(AppSettings current, NotePalette palette, bool startWithWindows)
+            : base(palette, "Settings", new Size(600, 640))
         {
-            this.palette = palette ?? NotePalette.Create(false);
             previewFont = new Font(current.FontFamily, current.FontSize, (FontStyle)current.FontStyle);
             notesFolder = current.NotesFolder ?? "";
-
-            Text = "Settings";
-            StartPosition = FormStartPosition.CenterParent;
-            FormBorderStyle = FormBorderStyle.Sizable;
-            ShowInTaskbar = false;
-            ClientSize = new Size(600, 640);
             MinimumSize = new Size(560, 460);
-            BackColor = this.palette.Panel;
-            ForeColor = this.palette.Text;
-            Font = new Font("Segoe UI", 9f);
 
             var header = new Panel { Dock = DockStyle.Top, Height = 64, Padding = new Padding(18, 12, 18, 4), BackColor = this.palette.Panel };
             header.Controls.Add(UIHelpers.MakeDialogTitle(this.palette, "Settings", 16f, FontStyle.Regular, 16, 8));

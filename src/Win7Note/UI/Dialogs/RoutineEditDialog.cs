@@ -7,9 +7,9 @@ namespace Win7Note
 {
     // Add/edit one routine entry for the calendar: kind (once/daily/weekly),
     // date or weekdays, time of day, and how early the alarm rings.
-    public sealed class RoutineEditDialog : Form
+    // Form scaffolding comes from ThemedDialog.
+    public sealed class RoutineEditDialog : ThemedDialog
     {
-        readonly NotePalette palette;
         readonly RoutineItem source;
         readonly TextBox titleBox;
         readonly TextBox notesBox;
@@ -34,21 +34,12 @@ namespace Win7Note
         public RoutineItem Result { get; private set; }
 
         public RoutineEditDialog(RoutineItem existing, DateTime seedDate, string notesRoot, NotePalette palette)
+            : base(palette, existing == null ? "New routine" : "Edit routine", new Size(520, 662), FormBorderStyle.FixedDialog)
         {
-            this.palette = palette ?? NotePalette.Create(false);
             this.notesRoot = notesRoot ?? "";
             source = existing ?? new RoutineItem();
-
-            Text = existing == null ? "New routine" : "Edit routine";
-            StartPosition = FormStartPosition.CenterParent;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            ShowInTaskbar = false;
-            ClientSize = new Size(520, 662);
-            BackColor = this.palette.Panel;
-            ForeColor = this.palette.Text;
-            Font = new Font("Segoe UI", 9f);
 
             var header = new Panel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(18, 10, 18, 4), BackColor = this.palette.Panel };
             header.Controls.Add(UIHelpers.MakeDialogTitle(this.palette, Text));
