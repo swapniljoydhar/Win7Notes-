@@ -62,22 +62,19 @@ namespace Win7Note
             var header = new Panel { Dock = DockStyle.Top, Height = 64, Padding = new Padding(18, 12, 18, 4), BackColor = this.palette.Panel };
             header.Controls.Add(UIHelpers.MakeDialogTitle(this.palette, "Settings", 16f, FontStyle.Regular, 16, 8));
             header.Controls.Add(new Label { Text = "Appearance, editing, window and notes. Saving applies everything immediately.", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 38) });
-            Controls.Add(header);
-
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 58, BackColor = this.palette.Panel };
             var saveButton = UIHelpers.MakeDialogButton("Save settings", this.palette, true);
             saveButton.Size = new Size(126, 30);
             saveButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            saveButton.Location = new Point(ClientSize.Width - 142, 14);
+            saveButton.Location = new Point(footer.Width - 142, 14);
             saveButton.Click += delegate { ReadControls(); DialogResult = DialogResult.OK; Close(); };
             var cancelButton = UIHelpers.MakeDialogButton("Cancel", this.palette, false);
             cancelButton.Size = new Size(116, 30);
             cancelButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            cancelButton.Location = new Point(ClientSize.Width - 266, 14);
+            cancelButton.Location = new Point(footer.Width - 266, 14);
             cancelButton.Click += delegate { DialogResult = DialogResult.Cancel; Close(); };
             footer.Controls.Add(saveButton);
             footer.Controls.Add(cancelButton);
-            Controls.Add(footer);
             AcceptButton = saveButton;
             CancelButton = cancelButton;
 
@@ -92,7 +89,11 @@ namespace Win7Note
                 BackColor = this.palette.Panel
             };
             scroll.Controls.Add(stack);
+            // Dock=Fill must be added before the edge panels: WinForms docks the
+            // last-added controls first, so a late Fill panel would cover them.
             Controls.Add(scroll);
+            Controls.Add(header);
+            Controls.Add(footer);
 
             // --- Appearance ---
             var appearance = MakeCard();

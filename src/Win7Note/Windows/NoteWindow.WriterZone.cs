@@ -23,14 +23,14 @@ namespace Win7Note
         FlowLayoutPanel writerZoneStack;
         Label zoneSprintTime;
         Label zoneSprintState;
-        ProgressBar zoneSprintBar;
+        ZoneBar zoneSprintBar;
         Button zoneSprintToggle;
         ComboBox zoneSprintLength;
         bool zoneSyncing;
         Label zoneTargetText;
-        ProgressBar zoneTargetBar;
+        ZoneBar zoneTargetBar;
         Label zoneActivityText;
-        ProgressBar zoneActivityBar;
+        ZoneBar zoneActivityBar;
         Panel zoneActivityBars;
         Label zoneActivityDetail;
         Label zoneTodayLabel;
@@ -66,7 +66,7 @@ namespace Win7Note
             writerZonePanel = new Panel
             {
                 Dock = DockStyle.Right,
-                Width = 292,
+                Width = 300,
                 BackColor = palette.Panel,
                 Visible = settings != null && settings.ShowWriterZone
             };
@@ -97,19 +97,25 @@ namespace Win7Note
             close.ForeColor = palette.Text;
             close.Click += delegate { SetWriterZoneVisible(false); };
             header.Controls.Add(close);
-            writerZonePanel.Controls.Add(header);
 
-            var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = palette.Panel, Padding = new Padding(10, 10, 6, 10) };
+            // No Padding on the scroll host: AutoScroll places children at (0,0)
+            // and ignores Padding for absolute positions. The stack carries its
+            // own 10px inset so cards sit evenly inside the 17px scrollbar gutter.
+            var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = palette.Panel };
             writerZoneStack = new FlowLayoutPanel
             {
                 FlowDirection = FlowDirection.TopDown,
                 WrapContents = false,
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Location = new Point(10, 10),
                 BackColor = palette.Panel
             };
             scroll.Controls.Add(writerZoneStack);
+            // Fill first, then the header: WinForms docks the last-added control
+            // first, so a late Fill panel would slide under the header.
             writerZonePanel.Controls.Add(scroll);
+            writerZonePanel.Controls.Add(header);
 
             BuildWriterZoneContent();
         }
@@ -231,16 +237,13 @@ namespace Win7Note
                 Margin = new Padding(0, 0, 0, 6)
             };
             sprintBody.Controls.Add(zoneSprintState);
-            zoneSprintBar = new ProgressBar
+            zoneSprintBar = new ZoneBar(palette)
             {
                 Width = 240,
-                Height = 10,
-                Minimum = 0,
+                Height = 8,
                 Maximum = 100,
                 Value = 0,
-                BackColor = palette.Panel,
-                ForeColor = palette.Accent,
-                Margin = new Padding(0, 0, 0, 8)
+                Margin = new Padding(0, 0, 0, 9)
             };
             sprintBody.Controls.Add(zoneSprintBar);
             var sprintRow = new FlowLayoutPanel { FlowDirection = FlowDirection.LeftToRight, WrapContents = false, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, BackColor = palette.Editor, Margin = new Padding(0, 0, 0, 6) };
@@ -291,16 +294,13 @@ namespace Win7Note
                 Margin = new Padding(0, 0, 0, 4)
             };
             targetBody.Controls.Add(zoneTargetText);
-            zoneTargetBar = new ProgressBar
+            zoneTargetBar = new ZoneBar(palette)
             {
                 Width = 240,
-                Height = 10,
-                Minimum = 0,
+                Height = 8,
                 Maximum = 100,
                 Value = 0,
-                BackColor = palette.Panel,
-                ForeColor = palette.Accent,
-                Margin = new Padding(0, 0, 0, 8)
+                Margin = new Padding(0, 0, 0, 9)
             };
             targetBody.Controls.Add(zoneTargetBar);
             var targetButton = MakeZoneButton("Set word target…", false);
@@ -322,16 +322,13 @@ namespace Win7Note
                 Margin = new Padding(0, 0, 0, 4)
             };
             activityBody.Controls.Add(zoneActivityText);
-            zoneActivityBar = new ProgressBar
+            zoneActivityBar = new ZoneBar(palette)
             {
                 Width = 240,
-                Height = 10,
-                Minimum = 0,
+                Height = 8,
                 Maximum = 100,
                 Value = 0,
-                BackColor = palette.Panel,
-                ForeColor = palette.Accent,
-                Margin = new Padding(0, 0, 0, 8)
+                Margin = new Padding(0, 0, 0, 9)
             };
             activityBody.Controls.Add(zoneActivityBar);
             zoneActivityBars = new Panel

@@ -16,6 +16,12 @@ namespace Win7Note
 
         public string ResultAction { get; private set; }
 
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            UIHelpers.ApplyTitleBarTheme(this, palette);
+        }
+
         public ReminderDialog(RoutineItem item, DateTime occurrence, bool soundEnabled, NotePalette palette)
         {
             this.palette = palette ?? NotePalette.Create(false);

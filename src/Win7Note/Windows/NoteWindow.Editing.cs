@@ -17,9 +17,6 @@ namespace Win7Note
         [DllImport("user32.dll", CharSet = CharSet.Unicode, EntryPoint = "SendMessageW")]
         static extern IntPtr SendMessageText(IntPtr hWnd, int message, IntPtr wParam, string lParam);
 
-        [DllImport("dwmapi.dll")]
-        static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
-
         const int EM_GETFIRSTVISIBLELINE = 0x00CE;
         const int EM_LINESCROLL = 0x00B6;
         const int EM_SETCUEBANNER = 0x1501;
@@ -641,14 +638,7 @@ namespace Win7Note
 
         void ApplyTitleBarTheme()
         {
-            if (!IsHandleCreated || palette == null) return;
-            try
-            {
-                int dark = palette.Dark ? 1 : 0;
-                if (DwmSetWindowAttribute(Handle, 20, ref dark, Marshal.SizeOf(dark)) != 0)
-                    DwmSetWindowAttribute(Handle, 19, ref dark, Marshal.SizeOf(dark));
-            }
-            catch { }
+            UIHelpers.ApplyTitleBarTheme(this, palette);
         }
 
         protected override void OnHandleCreated(EventArgs e)

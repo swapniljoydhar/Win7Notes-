@@ -38,12 +38,12 @@ namespace Win7Note
 
             var header = new Panel { Dock = DockStyle.Top, Height = 54, Padding = new Padding(12, 12, 12, 8), BackColor = this.palette.Panel };
             header.Controls.Add(new Label { Text = headerText, Font = new Font("Georgia", 16f), ForeColor = this.palette.Text, AutoSize = true, Location = new Point(14, 2) });
-            Controls.Add(header);
 
             var searchPanel = new Panel { Dock = DockStyle.Top, Height = 42, Padding = new Padding(12, 4, 12, 8), BackColor = this.palette.Panel };
             searchBox = new TextBox { Dock = DockStyle.Fill };
-            searchPanel.Controls.Add(UIHelpers.FrameInput(searchBox, this.palette, new Padding(8, 6, 6, 6)));
-            Controls.Add(searchPanel);
+            Control searchFrame = UIHelpers.FrameInput(searchBox, this.palette, new Padding(8, 6, 6, 6));
+            searchFrame.Dock = DockStyle.Fill;
+            searchPanel.Controls.Add(searchFrame);
 
             list = new ListBox
             {
@@ -57,7 +57,6 @@ namespace Win7Note
             };
             list.DrawItem += DrawItem;
             list.MouseDoubleClick += delegate { AcceptSelection(); };
-            Controls.Add(list);
 
             var footer = new Label
             {
@@ -68,7 +67,11 @@ namespace Win7Note
                 BackColor = this.palette.Panel,
                 Text = footerText
             };
+            // Fill first, then the edge panels (last added sits outermost/top).
+            Controls.Add(list);
             Controls.Add(footer);
+            Controls.Add(searchPanel);
+            Controls.Add(header);
 
             searchBox.TextChanged += delegate { RefreshRows(searchBox.Text); };
             searchBox.KeyDown += SearchKeyDown;
@@ -84,6 +87,12 @@ namespace Win7Note
         }
 
         // Subclasses rebuild `rows` from the query, then call ResetList().
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            UIHelpers.ApplyTitleBarTheme(this, palette);
+        }
+
         protected abstract void RefreshRows(string query);
 
         // Subclasses read the chosen row and publish their result, then

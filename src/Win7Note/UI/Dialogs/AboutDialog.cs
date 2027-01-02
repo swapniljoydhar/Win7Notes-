@@ -120,6 +120,12 @@ namespace Win7Note
             CancelButton = closeButton;
         }
 
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            UIHelpers.ApplyTitleBarTheme(this, palette);
+        }
+
         protected override void Dispose(bool disposing)
         {
             // PictureBox does not own its Image; free the generated icon bitmap

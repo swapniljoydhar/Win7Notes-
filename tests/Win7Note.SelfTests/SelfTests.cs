@@ -1730,21 +1730,101 @@ namespace Win7Note
                 using (new ShortcutsDialog(palette)) { }
                 using (var dialog = new QuickOpenDialog(root, palette)) { }
                 using (new JumpToHeadingDialog(new List<TocEntry>(), palette)) { }
-                using (new SettingsDialog(new AppSettings { NotesFolder = root }, palette, false)) { }
                 using (new PlannerDialog(null, palette)) { }
-                using (new RoutineEditDialog(null, DateTime.Today, root, palette)) { }
                 using (new RevisionChecklistDialog(root, "key", "Chapter 1", palette)) { }
-                using (new SnapshotsDialog("Chapter 1", new List<SnapshotEntry>(), palette)) { }
                 using (var editor = new RichTextBox())
                 using (new SpellCheckDialog(editor, new List<SpellingIssue>(), palette)) { }
                 using (new AboutDialog("2.19.0", palette)) { }
                 using (new ReminderDialog(new RoutineItem { Title = "Write" }, DateTime.Today.AddHours(9), false, palette)) { }
                 using (new StickyNoteForm(new StickyNoteItem { Text = "Scratch" }, palette, null, null, null, null, null)) { }
+
+                // Docking order and footer geometry regressions: WinForms docks the
+                // last-added control first, so a late Fill panel buries Top/Fill
+                // headers and footer buttons laid out from ClientSize before docking
+                // used to sit outside the visible window.
+                using (var settings = new SettingsDialog(new AppSettings { NotesFolder = root }, palette, false))
+                {
+                    LayoutNow(settings);
+                    Panel top = null, bottom = null, fill = null;
+                    foreach (Control c in settings.Controls)
+                    {
+                        if (c.Dock == DockStyle.Top) top = c as Panel;
+                        else if (c.Dock == DockStyle.Bottom) bottom = c as Panel;
+                        else if (c.Dock == DockStyle.Fill) fill = c as Panel;
+                    }
+                    Assert(top != null && bottom != null && fill != null, "settings docking panels missing");
+                    Assert(fill.Top >= top.Bottom, "settings scroll must start below the header: " + fill.Top + " < " + top.Bottom);
+                    Assert(fill.Bottom <= bottom.Top, "settings scroll must end above the footer: " + fill.Bottom + " > " + bottom.Top);
+                    Assert(bottom.Controls.Count >= 2, "settings footer buttons missing");
+                    foreach (Control b in bottom.Controls)
+                    {
+                        Assert(b.Left >= 0 && b.Right <= bottom.ClientSize.Width, "settings footer button outside footer: " + b.Text + " right=" + b.Right + " width=" + bottom.ClientSize.Width);
+                        Assert(b.Top >= 0 && b.Bottom <= bottom.ClientSize.Height, "settings footer button outside footer height: " + b.Text);
+                    }
+                }
+
+                using (var routine = new RoutineEditDialog(null, DateTime.Today, root, palette))
+                {
+                    LayoutNow(routine);
+                    Panel body = null;
+                    foreach (Control c in routine.Controls)
+                        if (c.Dock == DockStyle.Fill) body = c as Panel;
+                    Assert(body != null, "routine body panel missing");
+                    foreach (Control c in body.Controls)
+                    {
+                        if (!(c is Label) && !(c is CheckBox)) continue;
+                        Assert(c.Right <= body.ClientSize.Width, "routine label clipped on the right: " + c.Text + " right=" + c.Right + " width=" + body.ClientSize.Width);
+                    }
+                }
+
+                using (var shortcuts = new ShortcutsDialog(palette))
+                {
+                    LayoutNow(shortcuts);
+                    ListBox list = null;
+                    Label footer = null;
+                    var tops = new List<Panel>();
+                    foreach (Control c in shortcuts.Controls)
+                    {
+                        if (c is ListBox) list = (ListBox)c;
+                        else if (c.Dock == DockStyle.Bottom) footer = c as Label;
+                        else if (c.Dock == DockStyle.Top) tops.Add(c as Panel);
+                    }
+                    Assert(list != null && footer != null && tops.Count == 2, "shortcuts docking parts missing");
+                    tops.Sort(delegate(Panel a, Panel b) { return a.Top.CompareTo(b.Top); });
+                    Assert(tops[0].Top == 0 && tops[1].Top >= tops[0].Bottom, "shortcuts header/filter order wrong");
+                    Assert(list.Top >= tops[1].Bottom, "shortcuts list must sit below the filter box: " + list.Top + " < " + tops[1].Bottom);
+                    Assert(list.Bottom <= footer.Top, "shortcuts list must end above the footer: " + list.Bottom + " > " + footer.Top);
+                }
+
+                using (var snapshots = new SnapshotsDialog("Chapter 1", new List<SnapshotEntry>(), palette))
+                {
+                    LayoutNow(snapshots);
+                    ListBox list = null;
+                    bool hasEmptyLabel = false;
+                    foreach (Control c in snapshots.Controls)
+                    {
+                        if (c is ListBox) list = (ListBox)c;
+                        if (c is Label && ((Label)c).Text.StartsWith("No snapshots yet", StringComparison.Ordinal)) hasEmptyLabel = true;
+                    }
+                    Assert(list != null && list.Items.Count == 0, "snapshots empty state must not add a fake list row");
+                    Assert(hasEmptyLabel, "snapshots empty-state label missing");
+                }
+
+                Label titleLabel = UIHelpers.MakeDialogTitle(palette, "Calendar & routine");
+                Assert(!titleLabel.UseMnemonic, "dialog titles must not eat '&' as a mnemonic");
+                Button button = UIHelpers.MakeDialogButton("Save & close", palette, false);
+                Assert(!button.UseMnemonic, "dialog buttons must not eat '&' as a mnemonic");
             }
             finally
             {
                 try { Directory.Delete(root, true); } catch { }
             }
+        }
+
+        static void LayoutNow(Form form)
+        {
+            form.CreateControl();
+            form.PerformLayout();
         }
 
     }

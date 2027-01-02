@@ -35,8 +35,11 @@ namespace Win7Note
                 BorderStyle = BorderStyle.None,
                 BackColor = this.palette.Editor,
                 ForeColor = this.palette.Text,
-                IntegralHeight = false
+                IntegralHeight = false,
+                DrawMode = DrawMode.OwnerDrawFixed,
+                ItemHeight = 30
             };
+            list.DrawItem += DrawItem;
             list.DoubleClick += delegate { ChooseRestore(); };
             if (snapshots != null)
             {
@@ -46,15 +49,24 @@ namespace Win7Note
                     list.Items.Add(item);
                 }
             }
+            if (list.Items.Count > 0) list.SelectedIndex = 0;
+            Controls.Add(list);
+
             if (list.Items.Count == 0)
             {
-                list.Items.Add("(no snapshots yet — take one before a risky edit)");
+                var empty = new Label
+                {
+                    Text = "No snapshots yet — take one before a risky edit",
+                    ForeColor = this.palette.Muted,
+                    BackColor = this.palette.Editor,
+                    AutoSize = false,
+                    Location = new Point(16, 80),
+                    Size = new Size(486, 22),
+                    Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
+                };
+                Controls.Add(empty);
+                empty.BringToFront();
             }
-            else
-            {
-                list.SelectedIndex = 0;
-            }
-            Controls.Add(list);
 
             var footer = new Panel { Anchor = AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right, Location = new Point(0, 362), Size = new Size(520, 58), BackColor = this.palette.Panel };
             var snapshotButton = UIHelpers.MakeDialogButton("Snapshot current chapter", this.palette, false);
@@ -71,6 +83,7 @@ namespace Win7Note
             restoreButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             restoreButton.Location = new Point(ClientSize.Width - 242, 13);
             restoreButton.Click += delegate { ChooseRestore(); };
+            restoreButton.Visible = list.Items.Count > 0;
             var closeButton = UIHelpers.MakeDialogButton("Close", this.palette, false);
             closeButton.Size = new Size(96, 30);
             closeButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
@@ -92,6 +105,22 @@ namespace Win7Note
             {
                 return entry.Timestamp.ToString("MMM d, yyyy HH:mm") + "  ·  " + entry.Words.ToString("N0") + " words";
             }
+        }
+
+        void DrawItem(object sender, DrawItemEventArgs e)
+        {
+            if (e.Index < 0 || e.Index >= list.Items.Count) return;
+            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected;
+            using (var brush = new SolidBrush(selected ? palette.Selected : palette.Editor))
+                e.Graphics.FillRectangle(brush, e.Bounds);
+            if (selected)
+            {
+                using (var pen = new Pen(palette.Accent, 2f))
+                    e.Graphics.DrawLine(pen, e.Bounds.Left, e.Bounds.Top + 5, e.Bounds.Left, e.Bounds.Bottom - 5);
+            }
+            var textBounds = new Rectangle(e.Bounds.Left + 16, e.Bounds.Top, Math.Max(0, e.Bounds.Width - 32), e.Bounds.Height);
+            TextRenderer.DrawText(e.Graphics, list.Items[e.Index].ToString(), e.Font, textBounds,
+                palette.Text, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
         }
 
         void ChooseRestore()

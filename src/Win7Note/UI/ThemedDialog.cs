@@ -1,3 +1,4 @@
+using System;
 using System.Drawing;
 using System.Windows.Forms;
 
@@ -24,6 +25,12 @@ namespace Win7Note
             BackColor = this.palette.Panel;
             ForeColor = this.palette.Text;
             Font = new Font("Segoe UI", 9f);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            UIHelpers.ApplyTitleBarTheme(this, palette);
         }
     }
 }

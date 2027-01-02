@@ -35,13 +35,12 @@ namespace Win7Note
             var subtitle = new Label { Text = "Filter by action or key. Esc closes.", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 38) };
             header.Controls.Add(title);
             header.Controls.Add(subtitle);
-            Controls.Add(header);
 
             var filterPanel = new Panel { Dock = DockStyle.Top, Height = 40, Padding = new Padding(16, 4, 16, 8), BackColor = this.palette.Panel };
             filterBox = new TextBox { Dock = DockStyle.Fill };
-            var frame = UIHelpers.FrameInput(filterBox, this.palette, new Padding(8, 5, 6, 5));
+            Control frame = UIHelpers.FrameInput(filterBox, this.palette, new Padding(8, 5, 6, 5));
+            frame.Dock = DockStyle.Fill;
             filterPanel.Controls.Add(frame);
-            Controls.Add(filterPanel);
 
             list = new ListBox
             {
@@ -54,7 +53,6 @@ namespace Win7Note
                 ForeColor = this.palette.Text
             };
             list.DrawItem += DrawItem;
-            Controls.Add(list);
 
             var footer = new Label
             {
@@ -62,7 +60,11 @@ namespace Win7Note
                 ForeColor = this.palette.Muted, BackColor = this.palette.Panel,
                 Text = "Double-click a [[wiki link]] in the editor to follow or create it."
             };
+            // Fill first, then the edge panels (last added sits outermost/top).
+            Controls.Add(list);
             Controls.Add(footer);
+            Controls.Add(filterPanel);
+            Controls.Add(header);
 
             filterBox.TextChanged += delegate { RefreshList(filterBox.Text); };
             filterBox.KeyDown += delegate(object sender, KeyEventArgs e)

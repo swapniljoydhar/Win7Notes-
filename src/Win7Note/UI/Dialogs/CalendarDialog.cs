@@ -71,7 +71,6 @@ namespace Win7Note
                 TrailingForeColor = this.palette.Muted
             };
             calendar.DateChanged += delegate { RefreshAgenda(); };
-            body.Panel1.Controls.Add(calendar);
 
             var leftButtons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, Padding = new Padding(8, 6, 8, 0), BackColor = this.palette.Panel, WrapContents = false };
             var todayButton = UIHelpers.MakeDialogButton("Today", palette, false, true);
@@ -83,7 +82,6 @@ namespace Win7Note
             leftButtons.Controls.Add(todayButton);
             leftButtons.Controls.Add(newButton);
             leftButtons.Controls.Add(importButton);
-            body.Panel1.Controls.Add(leftButtons);
 
             var presetLabel = new Label { Text = "Writer presets:", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(10, 0) };
             var presetPanel = new Panel { Dock = DockStyle.Top, Height = 186, Padding = new Padding(8, 4, 8, 6), BackColor = this.palette.Panel };
@@ -108,7 +106,11 @@ namespace Win7Note
             presetRow.Controls.Add(ahead);
             presetRow.Controls.Add(patreonEarly);
             presetPanel.Controls.Add(presetRow);
+            // Docking is resolved in reverse add order: add the bottom-most Top
+            // panel first so the calendar ends up at the top.
             body.Panel1.Controls.Add(presetPanel);
+            body.Panel1.Controls.Add(leftButtons);
+            body.Panel1.Controls.Add(calendar);
 
             // --- Right: agenda ---
             var rightHeader = new Panel { Dock = DockStyle.Top, Height = 66, Padding = new Padding(14, 8, 14, 4), BackColor = this.palette.Panel };
@@ -116,7 +118,6 @@ namespace Win7Note
             nextLabel = new Label { ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(15, 36) };
             rightHeader.Controls.Add(dateLabel);
             rightHeader.Controls.Add(nextLabel);
-            body.Panel2.Controls.Add(rightHeader);
 
             agenda = new ListBox
             {
@@ -142,7 +143,6 @@ namespace Win7Note
                 }
                 else EditSelected();
             };
-            body.Panel2.Controls.Add(agenda);
 
             var agendaButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(10, 8, 10, 0), FlowDirection = FlowDirection.RightToLeft, WrapContents = false, BackColor = this.palette.Panel };
             var editButton = UIHelpers.MakeDialogButton("Edit…", palette, false, true);
@@ -151,7 +151,9 @@ namespace Win7Note
             deleteButton.Click += delegate { DeleteSelected(); };
             agendaButtons.Controls.Add(editButton);
             agendaButtons.Controls.Add(deleteButton);
+            body.Panel2.Controls.Add(agenda);
             body.Panel2.Controls.Add(agendaButtons);
+            body.Panel2.Controls.Add(rightHeader);
 
             Shown += delegate
             {

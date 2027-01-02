@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -37,6 +38,7 @@ namespace Win7Note
                 Font = new Font("Georgia", size, style),
                 ForeColor = palette.Text,
                 AutoSize = true,
+                UseMnemonic = false,
                 Location = new Point(x, y)
             };
         }
@@ -46,7 +48,7 @@ namespace Win7Note
         // Calendar, Reminder) size to their caption with 10px side padding.
         public static Button MakeDialogButton(string text, NotePalette palette, bool primary, bool autoSize = false)
         {
-            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30 };
+            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30, UseMnemonic = false };
             if (autoSize)
             {
                 button.AutoSize = true;
@@ -62,6 +64,25 @@ namespace Win7Note
                 button.ForeColor = palette.Text;
             }
             return button;
+        }
+
+        [DllImport("dwmapi.dll")]
+        static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        // Ask DWM for a dark title bar on Windows 10 1809+ so dialogs match the
+        // palette instead of showing a bright system frame. Older builds reject
+        // the attribute and silently keep the system title bar; light mode
+        // explicitly clears it when the theme swings back.
+        public static void ApplyTitleBarTheme(Form form, NotePalette palette)
+        {
+            if (form == null || palette == null || !form.IsHandleCreated) return;
+            try
+            {
+                int dark = palette.Dark ? 1 : 0;
+                if (DwmSetWindowAttribute(form.Handle, 20, ref dark, Marshal.SizeOf(typeof(int))) != 0)
+                    DwmSetWindowAttribute(form.Handle, 19, ref dark, Marshal.SizeOf(typeof(int)));
+            }
+            catch { }
         }
     }
 }

@@ -44,10 +44,8 @@ namespace Win7Note
             var header = new Panel { Dock = DockStyle.Top, Height = 58, Padding = new Padding(18, 10, 18, 4), BackColor = this.palette.Panel };
             header.Controls.Add(UIHelpers.MakeDialogTitle(this.palette, Text));
             header.Controls.Add(new Label { Text = "A writing appointment with yourself — Win7Note will remind you.", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 34) });
-            Controls.Add(header);
 
             var body = new Panel { Dock = DockStyle.Fill, Padding = new Padding(18, 6, 18, 6), BackColor = this.palette.Panel };
-            Controls.Add(body);
 
             var titleLabel = new Label { Text = "Title", ForeColor = this.palette.Text, AutoSize = true, Location = new Point(0, 2) };
             body.Controls.Add(titleLabel);
@@ -191,7 +189,7 @@ namespace Win7Note
 
             ensureBox = new CheckBox
             {
-                Text = "Create the linked note if it doesn't exist yet (starter page included)",
+                Text = "Create the linked note if missing (starter page included)",
                 Checked = source.EnsureLinkedNote,
                 AutoSize = true,
                 ForeColor = this.palette.Text,
@@ -229,7 +227,7 @@ namespace Win7Note
                 Value = Math.Max(0, Math.Min(60, source.SprintMinutes))
             };
             body.Controls.Add(sprintBox);
-            body.Controls.Add(new Label { Text = "minutes for this routine (0 = my sprint setting)", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(258, sessionY + 34) });
+            body.Controls.Add(new Label { Text = "minutes (0 = my sprint setting)", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(258, sessionY + 34) });
 
             inkstoneBox = new CheckBox
             {
@@ -249,20 +247,27 @@ namespace Win7Note
             allDayBox.CheckedChanged += delegate { timePicker.Enabled = !allDayBox.Checked; };
             timePicker.Enabled = !allDayBox.Checked;
             UpdateKindControls();
+            // Absolute locations ignore Panel.Padding, so inset the body by hand
+            // to match the 18px header margin and keep the right edge symmetric.
+            foreach (Control control in body.Controls)
+                control.Location = new Point(control.Location.X + 18, control.Location.Y + 6);
 
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 56, BackColor = this.palette.Panel };
             var saveButton = UIHelpers.MakeDialogButton("Save routine", this.palette, true);
             saveButton.Size = new Size(126, 30);
             saveButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            saveButton.Location = new Point(ClientSize.Width - 142, 13);
+            saveButton.Location = new Point(footer.Width - 142, 13);
             saveButton.Click += delegate { Save(); };
             var cancelButton = UIHelpers.MakeDialogButton("Cancel", this.palette, false);
             cancelButton.Size = new Size(96, 30);
             cancelButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
-            cancelButton.Location = new Point(ClientSize.Width - 246, 13);
+            cancelButton.Location = new Point(footer.Width - 246, 13);
             cancelButton.Click += delegate { DialogResult = DialogResult.Cancel; Close(); };
             footer.Controls.Add(saveButton);
             footer.Controls.Add(cancelButton);
+            // Fill first, then header, then footer (reverse add order = dock order).
+            Controls.Add(body);
+            Controls.Add(header);
             Controls.Add(footer);
             AcceptButton = saveButton;
             CancelButton = cancelButton;
