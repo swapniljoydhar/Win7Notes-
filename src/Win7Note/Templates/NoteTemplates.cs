@@ -3,9 +3,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.IO;
-using System.Text;
-using System.Text.RegularExpressions;
-using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -53,6 +50,39 @@ namespace Win7Note
                 new NoteTemplate { Key = "story-bible", Name = "Story Bible", FileName = "Story Bible", Builder = delegate(string name) { return StoryBible(); } },
                 new NoteTemplate { Key = "character-sheet", Name = "Character Sheet...", FileName = "Character", AsksForCharacterName = true, Builder = delegate(string name) { return CharacterSheet(name); } }
             };
+        }
+
+        // Interlinks every project template back to the Story Bible so beat sheets,
+        // character sheets etc. are part of the wiki graph from the moment they are created.
+        public static string WithProjectLink(string content, string key)
+        {
+            if (string.IsNullOrEmpty(content) || key == "story-bible") return content;
+            if (content.IndexOf("[[Story Bible]]", StringComparison.OrdinalIgnoreCase) >= 0) return content;
+            string line = key == "character-sheet" ? "*Part of [[Story Bible]]*" + "\n" : "Project: [[Story Bible]]" + "\n";
+            int newline = content.IndexOf('\n');
+            if (newline < 0) return content + "\n\n" + line;
+            return content.Substring(0, newline + 1) + "\n" + line + content.Substring(newline + 1);
+        }
+
+        // Numbered webnovel chapter page created by the Writer's Zone "Next chapter" button.
+        public static string ChapterPage(int number, int targetWords)
+        {
+            string targetLine = targetWords > 0 ? "Target: ~" + targetWords.ToString("N0") + " words\n\n" : "";
+            return "# Chapter " + number + "\n\n"
+                + "Project: [[Story Bible]]\n\n"
+                + targetLine
+                + "## Hook — end the chapter on this\n\n\n"
+                + "## Scene beats\n- Goal:\n- Obstacle:\n- Twist:\n\n"
+                + "## Draft\n\n\n"
+                + "## Author's note (optional)\n\n\n"
+                + "## Before posting\n"
+                + "- [ ] Proofread (F7 spellcheck, then read aloud)\n"
+                + "- [ ] Ends on a hook or question\n"
+                + "- [ ] Chapter title set\n"
+                + "- [ ] Posted on Patreon early access\n"
+                + "- [ ] Posted on Webnovel (tick after publishing, then save)\n"
+                + "- [ ] Posted / scheduled at release time\n"
+                + "- [ ] Advance chapters still ahead:\n";
         }
 
         static string Beat(string heading, string percent, string prompts)

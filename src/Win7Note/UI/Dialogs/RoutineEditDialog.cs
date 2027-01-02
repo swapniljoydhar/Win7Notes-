@@ -23,12 +23,20 @@ namespace Win7Note
         readonly DateTimePicker timePicker;
         readonly ComboBox leadBox;
         readonly CheckBox enabledBox;
+        readonly TextBox linkedBox;
+        readonly CheckBox ensureBox;
+        readonly CheckBox inkstoneBox;
+        readonly Label timeLabel;
+        readonly NumericUpDown goalBox;
+        readonly NumericUpDown sprintBox;
+        readonly string notesRoot;
 
         public RoutineItem Result { get; private set; }
 
-        public RoutineEditDialog(RoutineItem existing, DateTime seedDate, NotePalette palette)
+        public RoutineEditDialog(RoutineItem existing, DateTime seedDate, string notesRoot, NotePalette palette)
         {
             this.palette = palette ?? NotePalette.Create(false);
+            this.notesRoot = notesRoot ?? "";
             source = existing ?? new RoutineItem();
 
             Text = existing == null ? "New routine" : "Edit routine";
@@ -37,7 +45,7 @@ namespace Win7Note
             MaximizeBox = false;
             MinimizeBox = false;
             ShowInTaskbar = false;
-            ClientSize = new Size(520, 548);
+            ClientSize = new Size(520, 662);
             BackColor = this.palette.Panel;
             ForeColor = this.palette.Text;
             Font = new Font("Segoe UI", 9f);
@@ -108,7 +116,8 @@ namespace Win7Note
             body.Controls.Add(weekdaysPanel);
 
             y += 92;
-            body.Controls.Add(new Label { Text = "Start time", ForeColor = this.palette.Text, AutoSize = true, Location = new Point(0, y) });
+            timeLabel = new Label { Text = source.UseInkstoneTime ? "Start time (Inkstone GMT+8)" : "Start time", ForeColor = this.palette.Text, AutoSize = true, Location = new Point(0, y) };
+            body.Controls.Add(timeLabel);
             allDayBox = new CheckBox
             {
                 Text = "All day (alarm at 09:00 minus the reminder)",
@@ -176,6 +185,73 @@ namespace Win7Note
             };
             body.Controls.Add(enabledBox);
 
+            int linkedY = y + 124;
+            body.Controls.Add(new Label { Text = "Linked note (opens from the calendar, optional)", ForeColor = this.palette.Text, AutoSize = true, Location = new Point(0, linkedY) });
+            linkedBox = new TextBox { Text = source.LinkedFile ?? "", Dock = DockStyle.Fill };
+            var linkedFrame = UIHelpers.FrameInput(linkedBox, this.palette, new Padding(8, 6, 6, 6));
+            linkedFrame.Location = new Point(0, linkedY + 22);
+            linkedFrame.Size = new Size(376, 30);
+            body.Controls.Add(linkedFrame);
+            var pickButton = UIHelpers.MakeDialogButton("Pick note…", this.palette, false);
+            pickButton.Size = new Size(100, 30);
+            pickButton.Location = new Point(384, linkedY + 22);
+            pickButton.Click += delegate { PickLinkedNote(); };
+            body.Controls.Add(pickButton);
+
+            ensureBox = new CheckBox
+            {
+                Text = "Create the linked note if it doesn't exist yet (starter page included)",
+                Checked = source.EnsureLinkedNote,
+                AutoSize = true,
+                ForeColor = this.palette.Text,
+                BackColor = this.palette.Panel,
+                Location = new Point(0, linkedY + 56)
+            };
+            body.Controls.Add(ensureBox);
+
+            int sessionY = linkedY + 86;
+            body.Controls.Add(new Label { Text = "Session goal", ForeColor = this.palette.Text, AutoSize = true, Location = new Point(0, sessionY) });
+            goalBox = new NumericUpDown
+            {
+                Minimum = 0,
+                Maximum = 1000000,
+                Increment = 100,
+                ThousandsSeparator = true,
+                Width = 100,
+                Location = new Point(150, sessionY - 3),
+                BackColor = this.palette.Editor,
+                ForeColor = this.palette.Text,
+                Value = Math.Max(0, Math.Min(1000000, source.GoalWords))
+            };
+            body.Controls.Add(goalBox);
+            body.Controls.Add(new Label { Text = "words in this note (0 = none)", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(258, sessionY) });
+
+            body.Controls.Add(new Label { Text = "Sprint", ForeColor = this.palette.Text, AutoSize = true, Location = new Point(0, sessionY + 34) });
+            sprintBox = new NumericUpDown
+            {
+                Minimum = 0,
+                Maximum = 60,
+                Width = 100,
+                Location = new Point(150, sessionY + 31),
+                BackColor = this.palette.Editor,
+                ForeColor = this.palette.Text,
+                Value = Math.Max(0, Math.Min(60, source.SprintMinutes))
+            };
+            body.Controls.Add(sprintBox);
+            body.Controls.Add(new Label { Text = "minutes for this routine (0 = my sprint setting)", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(258, sessionY + 34) });
+
+            inkstoneBox = new CheckBox
+            {
+                Text = "Start time is Inkstone time (GMT+8) — alarm rings at the matching local time",
+                Checked = source.UseInkstoneTime,
+                AutoSize = true,
+                ForeColor = this.palette.Text,
+                BackColor = this.palette.Panel,
+                Location = new Point(0, sessionY + 64)
+            };
+            inkstoneBox.CheckedChanged += delegate { timeLabel.Text = inkstoneBox.Checked ? "Start time (Inkstone GMT+8)" : "Start time"; };
+            body.Controls.Add(inkstoneBox);
+
             onceRadio.CheckedChanged += delegate { UpdateKindControls(); };
             dailyRadio.CheckedChanged += delegate { UpdateKindControls(); };
             weeklyRadio.CheckedChanged += delegate { UpdateKindControls(); };
@@ -184,12 +260,12 @@ namespace Win7Note
             UpdateKindControls();
 
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 56, BackColor = this.palette.Panel };
-            var saveButton = MakeButton("Save routine", this.palette, true);
+            var saveButton = UIHelpers.MakeDialogButton("Save routine", this.palette, true);
             saveButton.Size = new Size(126, 30);
             saveButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             saveButton.Location = new Point(ClientSize.Width - 142, 13);
             saveButton.Click += delegate { Save(); };
-            var cancelButton = MakeButton("Cancel", this.palette, false);
+            var cancelButton = UIHelpers.MakeDialogButton("Cancel", this.palette, false);
             cancelButton.Size = new Size(96, 30);
             cancelButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             cancelButton.Location = new Point(ClientSize.Width - 246, 13);
@@ -201,6 +277,20 @@ namespace Win7Note
             CancelButton = cancelButton;
             titleBox.Focus();
             titleBox.SelectAll();
+        }
+
+        void PickLinkedNote()
+        {
+            if (string.IsNullOrWhiteSpace(notesRoot))
+            {
+                MessageBox.Show(this, "Set a notebooks folder first (Settings), then link a note to this routine.", "Linked note", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+            using (var dialog = new QuickOpenDialog(notesRoot, palette))
+            {
+                if (dialog.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(dialog.SelectedPath))
+                    linkedBox.Text = RoutineSchedule.RelativeLinkedPath(notesRoot, dialog.SelectedPath);
+            }
         }
 
         void UpdateKindControls()
@@ -232,6 +322,17 @@ namespace Win7Note
             int leadIndex = Math.Max(0, leadBox.SelectedIndex);
             item.ReminderLeadMinutes = RoutineSchedule.LeadOptions[Math.Min(leadIndex, RoutineSchedule.LeadOptions.Length - 1)];
             item.Enabled = enabledBox.Checked;
+            item.LinkedFile = RoutineSchedule.RelativeLinkedPath(notesRoot, (linkedBox.Text ?? "").Trim());
+            item.EnsureLinkedNote = ensureBox.Checked;
+            item.GoalWords = (int)goalBox.Value;
+            item.SprintMinutes = (int)sprintBox.Value;
+            item.UseInkstoneTime = inkstoneBox.Checked;
+            if (item.EnsureLinkedNote && string.IsNullOrWhiteSpace(item.LinkedFile))
+            {
+                MessageBox.Show(this, "Ticking 'create the linked note' needs a note path — type one (e.g. Chapters\\Chapter 12.md) or use Pick note… next to the linked-note box.", "New routine", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                linkedBox.Focus();
+                return;
+            }
             if (item.Kind == "weekly" && item.DaysMask == 0)
             {
                 MessageBox.Show(this, "Pick at least one weekday for a weekly routine.", "New routine", MessageBoxButtons.OK, MessageBoxIcon.Information);
@@ -252,26 +353,6 @@ namespace Win7Note
                 BackColor = palette.Panel,
                 Location = new Point(x, y)
             };
-        }
-
-        static Button MakeButton(string text, NotePalette p, bool primary)
-        {
-            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30 };
-            button.FlatAppearance.BorderColor = p.Border;
-            button.FlatAppearance.MouseOverBackColor = p.Hover;
-            button.FlatAppearance.MouseDownBackColor = p.Selected;
-            if (primary)
-            {
-                button.BackColor = p.Accent;
-                button.ForeColor = p.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
-                button.FlatAppearance.BorderColor = p.Accent;
-            }
-            else
-            {
-                button.BackColor = p.Panel;
-                button.ForeColor = p.Text;
-            }
-            return button;
         }
     }
 }

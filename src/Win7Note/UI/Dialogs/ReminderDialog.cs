@@ -28,7 +28,7 @@ namespace Win7Note
             MinimizeBox = false;
             ShowInTaskbar = false;
             TopMost = true;
-            ClientSize = new Size(460, 224);
+            ClientSize = new Size(512, 224);
             BackColor = this.palette.Panel;
             ForeColor = this.palette.Text;
             Font = new Font("Segoe UI", 9.5f);
@@ -53,13 +53,13 @@ namespace Win7Note
                 ForeColor = this.palette.Text,
                 AutoSize = false,
                 Location = new Point(24, 40),
-                Size = new Size(412, 28)
+                Size = new Size(464, 28)
             };
             Controls.Add(title);
 
             string when = item.IsAllDay
                 ? "All day today"
-                : "Scheduled " + occurrence.ToString("dddd, MMMM d") + " at " + RoutineSchedule.TimeLabel(item);
+                : "Scheduled " + occurrence.ToString("dddd, MMMM d") + " at " + occurrence.ToString("HH:mm") + (item.UseInkstoneTime ? " your time (Inkstone GMT+8)" : "");
             var whenLabel = new Label
             {
                 Text = when + (item.HasReminder && item.ReminderLeadMinutes > 0 ? "  ·  reminder " + RoutineSchedule.LeadLabel(item.ReminderLeadMinutes).ToLowerInvariant() : ""),
@@ -77,30 +77,48 @@ namespace Win7Note
                     ForeColor = this.palette.Text,
                     AutoSize = false,
                     Location = new Point(25, 100),
-                    Size = new Size(412, 44)
+                    Size = new Size(464, 44)
                 };
                 Controls.Add(notes);
+            }
+
+            string detail = RoutineSchedule.DetailLabel(item, false);
+            if (!string.IsNullOrWhiteSpace(detail))
+            {
+                bool hasNotes = !string.IsNullOrWhiteSpace(item.Notes);
+                Controls.Add(new Label
+                {
+                    Text = detail,
+                    ForeColor = this.palette.Muted,
+                    AutoSize = false,
+                    Location = new Point(25, hasNotes ? 148 : 100),
+                    Size = new Size(464, 18)
+                });
+                if (hasNotes) ClientSize = new Size(512, 254);
             }
 
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 58, BackColor = this.palette.Panel };
             var buttons = new FlowLayoutPanel
             {
                 Dock = DockStyle.Right,
-                Width = 330,
+                Width = 484,
                 Padding = new Padding(8, 12, 12, 8),
                 FlowDirection = FlowDirection.RightToLeft,
                 WrapContents = false,
                 BackColor = this.palette.Panel
             };
-            var doneButton = MakeButton("Done — mark complete", true);
+            var doneButton = UIHelpers.MakeDialogButton("Done — mark complete", palette, true, true);
             doneButton.Click += delegate { ResultAction = "done"; DialogResult = DialogResult.OK; Close(); };
-            var snoozeButton = MakeButton("Snooze 5 min", false);
+            var snoozeButton = UIHelpers.MakeDialogButton("Snooze 5 min", palette, false, true);
             snoozeButton.Click += delegate { ResultAction = "snooze"; DialogResult = DialogResult.OK; Close(); };
-            var dismissButton = MakeButton("Dismiss", false);
+            var dismissButton = UIHelpers.MakeDialogButton("Dismiss", palette, false, true);
             dismissButton.Click += delegate { ResultAction = "dismiss"; DialogResult = DialogResult.OK; Close(); };
+            var startButton = UIHelpers.MakeDialogButton("Start writing", palette, false, true);
+            startButton.Click += delegate { ResultAction = "start"; DialogResult = DialogResult.OK; Close(); };
             buttons.Controls.Add(doneButton);
             buttons.Controls.Add(snoozeButton);
             buttons.Controls.Add(dismissButton);
+            buttons.Controls.Add(startButton);
             footer.Controls.Add(buttons);
             Controls.Add(footer);
             AcceptButton = doneButton;
@@ -123,26 +141,6 @@ namespace Win7Note
         {
             if (disposing && soundTimer != null) soundTimer.Dispose();
             base.Dispose(disposing);
-        }
-
-        Button MakeButton(string text, bool primary)
-        {
-            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30, AutoSize = true, Padding = new Padding(10, 0, 10, 0) };
-            button.FlatAppearance.BorderColor = palette.Border;
-            button.FlatAppearance.MouseOverBackColor = palette.Hover;
-            button.FlatAppearance.MouseDownBackColor = palette.Selected;
-            if (primary)
-            {
-                button.BackColor = palette.Accent;
-                button.ForeColor = palette.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
-                button.FlatAppearance.BorderColor = palette.Accent;
-            }
-            else
-            {
-                button.BackColor = palette.Panel;
-                button.ForeColor = palette.Text;
-            }
-            return button;
         }
     }
 }

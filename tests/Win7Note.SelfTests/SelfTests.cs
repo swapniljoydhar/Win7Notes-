@@ -5,6 +5,7 @@ using System.IO;
 using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Drawing;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -51,7 +52,19 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("TOC upgrades: setext, chapters, clean titles", TestTocUpgrades),
                 new KeyValuePair<string, Action>("Routine schedule maths and alarm due logic", TestRoutineScheduleLogic),
                 new KeyValuePair<string, Action>("Routine store round trip", TestRoutineStoreRoundTrip),
-                new KeyValuePair<string, Action>("120k words / 20 tabs stress and instant TOC jump", TestStress120k)
+                new KeyValuePair<string, Action>("Per-manuscript revision checklists", TestRevisionPerFile),
+                new KeyValuePair<string, Action>("Template interlinking to Story Bible", TestTemplateInterlink),
+                new KeyValuePair<string, Action>("Writing activity streaks, totals and store", TestWritingActivity),
+                new KeyValuePair<string, Action>("Webnovel kit: stats, chapter page, posting text", TestWebNovelKit),
+                new KeyValuePair<string, Action>("120k words / 20 tabs stress and instant TOC jump", TestStress120k),
+                new KeyValuePair<string, Action>("Studio: Patreon stats, planner outline, snapshots, export", TestStudioCore),
+                new KeyValuePair<string, Action>("ICS import: Google Calendar export to local routines", TestIcsImport),
+                new KeyValuePair<string, Action>("ICS import hardening: VTIMEZONE, splits, BYSETPOS, quirks", TestIcsImportHardening),
+                new KeyValuePair<string, Action>("Desktop sticky notes store round trip", TestStickyNotes),
+                new KeyValuePair<string, Action>("Modern neutral theme palettes", TestModernTheme),
+                new KeyValuePair<string, Action>("Image attachments: save, reference, resolve", TestImageAttachments),
+                new KeyValuePair<string, Action>("Markdown link-at-caret parsing", TestMarkdownLinks),
+                new KeyValuePair<string, Action>("Hostile inputs: XSS, traversal, floods, bad dates", TestHostileInputs)
             };
             bool passed = true;
             foreach (KeyValuePair<string, Action> test in tests)
@@ -169,6 +182,7 @@ namespace Win7Note
                 var session = new SessionData();
                 session.ActiveIndex = 0;
                 session.Settings.Theme = "Dark";
+                session.Settings.ShowWriterZone = true;
                 session.Tabs.Add(new TabState
                 {
                     ScratchTitle = "Scratch",
@@ -183,6 +197,7 @@ namespace Win7Note
                 Assert(restored.Tabs[0].Text == session.Tabs[0].Text, "Unsaved Unicode text changed");
                 Assert(restored.Tabs[0].Dirty && restored.Tabs[0].SelectionLength == 7, "Dirty state or selection changed");
                 Assert(restored.Settings.Theme == "Dark", "Settings did not reload");
+                Assert(restored.Settings.ShowWriterZone, "Writer's Zone visibility did not round trip");
                 Assert(restored.Settings.SprintMinutes == 25 && restored.Settings.WordTarget == 50000, "Novel defaults missing from restored settings");
                 Assert(restored.Settings.CloseToTray, "Close-to-tray must default on for this tray app");
                 Assert(restored.Settings.ShowToolbar && !restored.Settings.TypewriterMode, "Toolbar must default on and typewriter off after round trip");
@@ -628,6 +643,9 @@ namespace Win7Note
             Assert(light.Fault != light.Accent && dark.Fault != dark.Accent, "Fault color must be distinct from the accent");
             var settings = new AppSettings();
             Assert(settings.ShowToolbar && !settings.TypewriterMode, "Toolbar must default on, typewriter off");
+            Assert(!settings.ShowWriterZone, "Writer's Zone panel must default hidden");
+            Assert(settings.DailyWordGoal == 500, "Daily word goal must default to 500");
+            Assert(settings.ChapterWordTarget == 2000, "Chapter word target must default to 2000");
             Assert(PathSafety.IsSkippedDirectory("node_modules") && PathSafety.IsSkippedDirectory(".git") && !PathSafety.IsSkippedDirectory("Characters"), "Skipped-directory helper misclassified a folder");
         }
 
@@ -681,8 +699,32 @@ namespace Win7Note
             Assert(RoutineSchedule.NextOccurrence(once, new DateTime(2027, 2, 15)) == null, "A past once occurrence must have no next date");
             Assert(RoutineSchedule.FormatWhen(new DateTime(2027, 1, 1, 19, 0, 0), new DateTime(2027, 1, 1, 8, 0, 0)) == "today 19:00", "FormatWhen must label today");
             Assert(RoutineSchedule.LeadLabel(1440) == "1 day before" && RoutineSchedule.LeadLabel(-1) == "No reminder", "Lead labels misformatted");
+            string zoneRoot = Path.Combine(Path.GetTempPath(), "wzbooks");
+            Assert(RoutineSchedule.RelativeLinkedPath(zoneRoot, Path.Combine(zoneRoot, "Chapters", "Chapter 1.md")) == "Chapters/Chapter 1.md", "Linked notes under the root must store relative");
+            Assert(RoutineSchedule.ResolveLinkedPath(zoneRoot, "Chapters/Chapter 1.md") == Path.Combine(zoneRoot, "Chapters", "Chapter 1.md"), "Relative linked notes must resolve under the root");
+            Assert(RoutineSchedule.ResolveLinkedPath(zoneRoot, @"D:\Elsewhere\Note.md") == @"D:\Elsewhere\Note.md", "Absolute linked notes must be kept as-is");
             monday.MarkDone(new DateTime(2027, 1, 4), true);
             Assert(RoutineSchedule.DueAlarmKey(monday, new DateTime(2027, 1, 4, 18, 45, 0)) == null, "A completed occurrence must not ring");
+            Assert(!RoutineSchedule.CanStartSession(monday), "A plain routine must not be startable as a session");
+            var session = new RoutineItem { Title = "Evening drafting", Kind = "daily", Minutes = 19 * 60, ReminderLeadMinutes = 15, LinkedFile = "Chapters/Chapter 12.md", EnsureLinkedNote = true, GoalWords = 500, SprintMinutes = 25, Enabled = true };
+            Assert(RoutineSchedule.CanStartSession(session), "A routine with a goal/link must be startable");
+            var ink = new RoutineItem { Title = "Release chapter", Kind = "daily", Minutes = 12 * 60, ReminderLeadMinutes = 0, Enabled = true, UseInkstoneTime = true };
+            DateTime inkWall = new DateTime(2027, 1, 10, 12, 0, 0);
+            DateTime inkLocal = RoutineSchedule.ToLocalOccurrence(ink, inkWall);
+            Assert(TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(inkLocal, DateTimeKind.Unspecified)) == new DateTime(2027, 1, 10, 4, 0, 0, DateTimeKind.Utc), "Inkstone noon (GMT+8) must convert to 04:00 UTC");
+            Assert(RoutineSchedule.OccurrencesBetween(ink, inkLocal.Date, inkLocal.Date).Contains(inkLocal), "Inkstone occurrence must land on its converted local date");
+            Assert(RoutineSchedule.DueAlarmKey(ink, inkLocal) != null, "Inkstone alarm must come due at the converted local time");
+            Assert(RoutineSchedule.DueAlarmKey(ink, inkLocal.AddHours(-1)) == null, "Inkstone alarm must not ring before the converted fire time");
+            Assert(RoutineSchedule.DetailLabel(ink, true).IndexOf("Inkstone time 12:00", StringComparison.Ordinal) >= 0, "Inkstone detail label must name the GMT+8 slot");
+            Assert(RoutineSchedule.OccurrenceTimeLabel(ink, inkLocal) == inkLocal.ToString("HH:mm"), "Occurrence label must show local time");
+            Assert(RoutineSchedule.ToLocalOccurrence(new RoutineItem { Minutes = 12 * 60 }, inkWall) == inkWall, "Local routines must not be converted");
+            Assert(RoutineSchedule.GoalPercent(500, 250) == 50 && RoutineSchedule.GoalPercent(500, 900) == 100 && RoutineSchedule.GoalPercent(0, 900) == 0, "Goal percent miscomputed");
+            string detail = RoutineSchedule.DetailLabel(session, true);
+            Assert(detail.IndexOf("500-word goal", StringComparison.Ordinal) >= 0 && detail.IndexOf("25-min sprint", StringComparison.Ordinal) >= 0 && detail.IndexOf("Chapter 12.md", StringComparison.Ordinal) >= 0 && detail.IndexOf("creates if missing", StringComparison.Ordinal) >= 0, "Routine detail label must mention goal, sprint and linked note, got: " + detail);
+            string starter = RoutineSchedule.LinkedNoteStarter(session, Path.Combine(zoneRoot, "Chapters", "Chapter 12.md"), new DateTime(2027, 1, 10));
+            Assert(starter.StartsWith("# Chapter 12"), "Starter note must be titled from its file name");
+            Assert(starter.IndexOf("[[Story Bible]]", StringComparison.Ordinal) >= 0, "Starter note must link to the Story Bible");
+            Assert(starter.IndexOf("Evening drafting", StringComparison.Ordinal) >= 0 && starter.IndexOf("500", StringComparison.Ordinal) >= 0, "Starter note must name the routine and its goal");
         }
 
         static void TestRoutineStoreRoundTrip()
@@ -692,8 +734,8 @@ namespace Win7Note
             {
                 var items = new List<RoutineItem>
                 {
-                    new RoutineItem { Title = "Evening drafting", Kind = "daily", Minutes = 19 * 60, ReminderLeadMinutes = 15 },
-                    new RoutineItem { Title = "Dentist", Kind = "once", Date = "2027-03-03", Minutes = 10 * 60, ReminderLeadMinutes = 1440 }
+                    new RoutineItem { Title = "Evening drafting", Kind = "daily", Minutes = 19 * 60, ReminderLeadMinutes = 15, GoalWords = 500, SprintMinutes = 25, EnsureLinkedNote = true, UseInkstoneTime = true },
+                    new RoutineItem { Title = "Dentist", Kind = "once", Date = "2027-03-03", Minutes = 10 * 60, ReminderLeadMinutes = 1440, LinkedFile = "Chapters/Chapter 1.md" }
                 };
                 items[0].MarkDone(new DateTime(2027, 1, 1), true);
                 RoutineStore.Save(root, items);
@@ -701,7 +743,173 @@ namespace Win7Note
                 Assert(loaded.Count == 2, "Routine store must round trip both items, got " + loaded.Count);
                 Assert(loaded[0].Title == "Evening drafting" && loaded[0].Minutes == 19 * 60 && loaded[0].IsDone(new DateTime(2027, 1, 1)), "Daily routine fields/done state did not round trip");
                 Assert(loaded[1].Kind == "once" && loaded[1].Date == "2027-03-03" && loaded[1].ReminderLeadMinutes == 1440, "Once routine fields did not round trip");
+                Assert(loaded[1].LinkedFile == "Chapters/Chapter 1.md", "Linked note path did not round trip");
+                Assert(loaded[0].GoalWords == 500 && loaded[0].SprintMinutes == 25 && loaded[0].EnsureLinkedNote && loaded[0].UseInkstoneTime, "Routine session fields did not round trip");
                 Assert(RoutineStore.Load(Path.Combine(root, "missing")).Count == 0, "Missing routines file must load as empty");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        static void TestRevisionPerFile()
+        {
+            string root = TempDirectory("revperfile");
+            try
+            {
+                RevisionStore.Save(root, RevisionChecklist.CreateDefault());
+                var chapterOne = RevisionChecklist.CreateDefault();
+                chapterOne.Passes[1].Done = true;
+                string key = RevisionStore.KeyFor(Path.Combine(root, "Chapters", "Chapter 1.md"));
+                RevisionStore.SaveFor(root, key, chapterOne);
+
+                RevisionChecklist loaded = RevisionStore.LoadFor(root, key);
+                Assert(loaded.Passes[1].Done && !loaded.Passes[0].Done, "Per-file checklist must keep its own progress");
+                RevisionChecklist other = RevisionStore.LoadFor(root, RevisionStore.KeyFor(Path.Combine(root, "Chapter 2.md")));
+                Assert(other.Passes.Count == 5 && !other.Passes[1].Done, "Other files must not inherit Chapter 1 progress");
+                Assert(RevisionStore.LoadFor(root, "").Passes.Count == 5, "Scratchpad checklist must fall back to the global one");
+                Assert(File.Exists(RevisionStore.PathForByFile(root)), "Per-file checklists must persist to their own file");
+                Assert(File.Exists(Path.Combine(root, "revision-checklists.json.bak")) || File.Exists(RevisionStore.PathForByFile(root)), "Per-file checklist file must exist after save");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        static void TestTemplateInterlink()
+        {
+            string character = NoteTemplates.WithProjectLink(NoteTemplates.Find("character-sheet").Build("Mira"), "character-sheet");
+            Assert(character.IndexOf("[[Story Bible]]", StringComparison.OrdinalIgnoreCase) >= 0, "Character sheets must link back to the Story Bible");
+            Assert(character.StartsWith("# Mira"), "Character sheet title must stay first");
+            string beat = NoteTemplates.WithProjectLink(NoteTemplates.Find("three-act").Build(""), "three-act");
+            Assert(beat.IndexOf("[[Story Bible]]", StringComparison.OrdinalIgnoreCase) >= 0, "Beat sheets must link to the Story Bible");
+            string bible = NoteTemplates.WithProjectLink(NoteTemplates.Find("story-bible").Build(""), "story-bible");
+            Assert(bible.IndexOf("[[Story Bible]]", StringComparison.OrdinalIgnoreCase) < 0, "Story Bible must not link to itself");
+            Assert(NoteTemplates.WithProjectLink(beat, "three-act") == beat, "Project linking must be idempotent");
+        }
+
+        static void TestWritingActivity()
+        {
+            var today = new DateTime(2027, 1, 10);
+            var days = new Dictionary<string, int>
+            {
+                { "2027-01-10", 600 }, { "2027-01-09", 500 }, { "2027-01-08", 499 },
+                { "2027-01-07", 1000 }, { "2027-01-05", 900 }
+            };
+            Assert(WritingActivity.Streak(days, today, 500) == 2, "Streak must stop at the first day below goal");
+            Assert(WritingActivity.TotalLastDays(days, today, 7) == 600 + 500 + 499 + 1000 + 900, "Last-7-days total miscomputed");
+            List<int> last = WritingActivity.LastDays(days, today, 7);
+            Assert(last.Count == 7 && last[6] == 600 && last[5] == 500 && last[0] == 0, "LastDays must be oldest-first including today");
+
+            var stillToday = new Dictionary<string, int> { { "2027-01-10", 10 }, { "2027-01-09", 600 }, { "2027-01-08", 600 } };
+            Assert(WritingActivity.Streak(stillToday, today, 500) == 2, "An in-progress today must not break yesterday's streak");
+            Assert(WritingActivity.Streak(stillToday, today.AddDays(1), 500) == 0, "Streak must break once a full day is missed");
+            var anyWriting = new Dictionary<string, int> { { "2027-01-10", 1 }, { "2027-01-09", 3 }, { "2027-01-08", 2 } };
+            Assert(WritingActivity.Streak(anyWriting, today, 0) == 3, "Goal 0 must count any writing day");
+            Assert(WritingActivity.Streak(null, today, 500) == 0 && WritingActivity.WordsOn(null, today) == 0, "Null history must be treated as empty");
+            Assert(WritingActivity.WordsOn(new Dictionary<string, int> { { "2027-01-10", -50 } }, today) == 0, "Negative net days must clamp to zero");
+
+            string root = TempDirectory("activity");
+            try
+            {
+                WritingActivityStore.Save(root, days);
+                Dictionary<string, int> loaded = WritingActivityStore.Load(root);
+                Assert(loaded.Count == days.Count && loaded["2027-01-07"] == 1000, "Activity store must round trip");
+                Assert(File.Exists(WritingActivityStore.PathFor(root)), "Activity store must write its file");
+                Assert(WritingActivityStore.Load(Path.Combine(root, "missing")).Count == 0, "Missing activity file must load as empty");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+        static void TestWebNovelKit()
+        {
+            string root = TempDirectory("webnovel");
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(root, "Chapters"));
+                Directory.CreateDirectory(Path.Combine(root, "Characters"));
+                File.WriteAllText(Path.Combine(root, "Story Bible.md"), "# Story Bible\n");
+                File.WriteAllText(Path.Combine(root, "Characters", "Mira.md"), "# Mira\n");
+                string hundred = "";
+                for (int i = 0; i < 100; i++) hundred += "word ";
+                string fifty = "";
+                for (int i = 0; i < 50; i++) fifty += "word ";
+                File.WriteAllText(Path.Combine(root, "Chapters", "Chapter 1.md"), hundred);
+                File.WriteAllText(Path.Combine(root, "Chapters", "Chapter 2.md"), fifty + "\n- [x] Posted\n");
+                File.WriteAllText(Path.Combine(root, "Chapters", "Release notes.md"), fifty);
+
+                ManuscriptStats stats = ManuscriptStats.Compute(root);
+                Assert(stats.Chapters.Count == 2, "Stats must find exactly the chapter files, got " + stats.Chapters.Count);
+                Assert(stats.ChapterWords == 152 && stats.AverageChapterWords == 76, "Chapter words/average miscomputed: " + stats.ChapterWords + "/" + stats.AverageChapterWords);
+                Assert(stats.PostedCount == 1 && stats.Chapters[1].Posted && !stats.Chapters[0].Posted, "Posted checklist detection failed");
+                Assert(stats.LatestChapterNumber == 2 && stats.LatestChapterTitle == "Chapter 2" && stats.NextChapterNumber == 3, "Latest/next chapter miscomputed");
+                Assert(stats.HasStoryBible && stats.CharacterCount == 1, "Story Bible/character detection failed");
+                Assert(ManuscriptStats.ChapterNumber("Chapter 12") == 12 && ManuscriptStats.ChapterNumber("chapter 007") == 7 && ManuscriptStats.ChapterNumber("Chapter") == 0, "Chapter number parsing failed");
+                Assert(ManuscriptStats.IsChapterTitle("Chapter 3") && !ManuscriptStats.IsChapterTitle("Release notes"), "Chapter title detection failed");
+
+                string index = ManuscriptStats.BuildIndexMarkdown(stats);
+                Assert(index.IndexOf("- [[Chapter 1]] — 100 words", StringComparison.Ordinal) >= 0 && index.IndexOf("- [[Chapter 2]] — 52 words", StringComparison.Ordinal) >= 0, "Chapter index must list chapters in order with word counts, got:\n" + index);
+                Assert(index.IndexOf("152 words", StringComparison.Ordinal) >= 0 && index.IndexOf("average 76", StringComparison.Ordinal) >= 0, "Chapter index must carry totals and average");
+
+                string page = NoteTemplates.ChapterPage(3, 2000);
+                Assert(page.StartsWith("# Chapter 3"), "Chapter page must start with its number heading");
+                Assert(page.IndexOf("2,000 words", StringComparison.Ordinal) >= 0, "Chapter page must carry the word target");
+                Assert(page.IndexOf("[[Story Bible]]", StringComparison.Ordinal) >= 0 && page.IndexOf("Before posting", StringComparison.Ordinal) >= 0, "Chapter page must link the Story Bible and include the posting checklist");
+
+                string sample = "# Chapter 1: **Dawn**\n\n> quoted *line*\nA [[Mira|she]] said [link](https://example.com/a) `code` &amp; more.\n\n- [ ] check **this**\n\n---\n\n![alt text](cover.png)\nsnake_case stays\n\n```\nraw **code**\n```\n";
+                string clean = PostingText.Convert(sample);
+                Assert(clean.IndexOf("Chapter 1: Dawn", StringComparison.Ordinal) >= 0, "Posting text must flatten headings and bold, got:\n" + clean);
+                Assert(clean.IndexOf("quoted line", StringComparison.Ordinal) >= 0, "Posting text must flatten blockquote/italic");
+                Assert(clean.IndexOf("she said link (https://example.com/a) code & more.", StringComparison.Ordinal) >= 0, "Posting text must flatten wiki/markdown links, code and entities, got:\n" + clean);
+                Assert(clean.IndexOf("- [ ] check this", StringComparison.Ordinal) >= 0, "Posting text must keep task lists readable");
+                Assert(clean.IndexOf("alt text", StringComparison.Ordinal) >= 0 && clean.IndexOf("snake_case stays", StringComparison.Ordinal) >= 0, "Posting text must keep image alt text and snake_case");
+                Assert(clean.IndexOf("raw **code**", StringComparison.Ordinal) >= 0, "Posting text must preserve fenced code verbatim");
+                Assert(clean.IndexOf("[[", StringComparison.Ordinal) < 0 && clean.IndexOf("**Dawn**", StringComparison.Ordinal) < 0 && clean.IndexOf("\n---\n", StringComparison.Ordinal) < 0, "Posting text must contain no markdown leftovers, got:\n" + clean);
+
+                Assert(PostingText.ExtractTitle(sample) == "Chapter 1: Dawn", "Chapter title must come from the leading heading");
+                string bodyOnly = PostingText.Convert(sample, true);
+                Assert(bodyOnly.IndexOf("Dawn", StringComparison.Ordinal) < 0 && bodyOnly.IndexOf("quoted line", StringComparison.Ordinal) >= 0, "Body-only copy must drop the title heading, got:\n" + bodyOnly);
+                string fragment = PostingText.ToHtmlFragment(sample, true);
+                Assert(fragment.IndexOf("<p>quoted <em>line</em></p>", StringComparison.Ordinal) >= 0, "HTML flavor must keep italic line breaks, got:\n" + fragment);
+                Assert(fragment.IndexOf("Dawn", StringComparison.Ordinal) < 0, "HTML body copy must drop the title heading");
+
+                string htmlSample = "# Chapter 9: Storm\n\nBody **bold** and *soft* words.\n\n***\n\nNext para stays.\n";
+                string frag2 = PostingText.ToHtmlFragment(htmlSample, true);
+                Assert(frag2.IndexOf("<strong>bold</strong>", StringComparison.Ordinal) >= 0 && frag2.IndexOf("<em>soft</em>", StringComparison.Ordinal) >= 0, "HTML flavor must preserve bold/italic, got:\n" + frag2);
+                Assert(frag2.IndexOf("text-align:center", StringComparison.Ordinal) >= 0 && frag2.IndexOf("* * *", StringComparison.Ordinal) >= 0, "HTML flavor must render *** as a centered scene break");
+                Assert(frag2.IndexOf("Storm", StringComparison.Ordinal) < 0, "HTML body copy must not contain the stripped title");
+
+                byte[] clipboardHtml = PostingText.ToClipboardHtmlBytes(htmlSample, true);
+                string decoded = Encoding.UTF8.GetString(clipboardHtml);
+                Assert(decoded.StartsWith("Version:0.9\r\n"), "CF_HTML must start with the version header");
+                Match startFrag = Regex.Match(decoded, @"StartFragment:(\d+)");
+                Match endFrag = Regex.Match(decoded, @"EndFragment:(\d+)");
+                Assert(startFrag.Success && endFrag.Success, "CF_HTML must carry fragment offsets");
+                int fragStart = int.Parse(startFrag.Groups[1].Value);
+                int fragEnd = int.Parse(endFrag.Groups[1].Value);
+                Assert(fragEnd > fragStart && decoded.Substring(fragStart, fragEnd - fragStart).IndexOf("<strong>bold</strong>", StringComparison.Ordinal) >= 0, "CF_HTML fragment slice must contain the formatted body");
+
+                string rtf = PostingText.ToRtf(htmlSample, true);
+                Assert(rtf.StartsWith("{\\rtf1"), "RTF flavor must be a full RTF document");
+                Assert(rtf.IndexOf("\\b bold\\b0", StringComparison.Ordinal) >= 0 && rtf.IndexOf("\\i soft\\i0", StringComparison.Ordinal) >= 0, "RTF flavor must preserve bold/italic, got:\n" + rtf);
+                Assert(rtf.IndexOf("Storm", StringComparison.Ordinal) < 0, "RTF body copy must drop the title heading");
+
+                var releaseLog = new Dictionary<string, string>
+                {
+                    { @"C:\Books\Chapters\Chapter 1.md", "2027-01-10" },
+                    { @"C:\Books\Chapters\Chapter 2.md", "2027-01-09" },
+                    { @"C:\Books\Chapters\Chapter 3.md", "2027-01-08" }
+                };
+                ReleaseLogStore.Save(root, releaseLog);
+                Dictionary<string, string> loadedLog = ReleaseLogStore.Load(root);
+                Assert(loadedLog.Count == 3 && loadedLog[@"C:\Books\Chapters\Chapter 2.md"] == "2027-01-09", "Release log must round trip");
+                Assert(WritingActivity.StreakFromDates(loadedLog.Values, new DateTime(2027, 1, 10)) == 3, "Release streak must count consecutive logged days");
+                Assert(WritingActivity.StreakFromDates(loadedLog.Values, new DateTime(2027, 1, 12)) == 0, "Release streak must break after a missed day");
             }
             finally
             {
@@ -723,7 +931,6 @@ namespace Win7Note
                 Directory.CreateDirectory(data);
                 var session = new SessionData();
                 session.Settings.NotesFolder = notes;
-                session.Settings.StartupDecided = true;
                 session.Settings.ShowBar = false;
                 session.Tabs.Clear();
                 SessionStore.Save(data, session);
@@ -760,7 +967,6 @@ namespace Win7Note
                 Directory.CreateDirectory(data);
                 var session = new SessionData();
                 session.Settings.NotesFolder = notes;
-                session.Settings.StartupDecided = true;
                 session.Settings.ShowBar = false;
                 session.Settings.Theme = "Light";
                 session.Settings.ShowSidebar = true;
@@ -859,5 +1065,611 @@ namespace Win7Note
                 try { Directory.Delete(root, true); } catch { }
             }
         }
+
+        static void TestStudioCore()
+        {
+            string patronOnly = "- [x] Posted on Patreon early access\n- [ ] Posted on Webnovel\n";
+            Assert(ManuscriptStats.IsPatreonPostedText(patronOnly), "patreon tick must be detected");
+            Assert(!ManuscriptStats.IsPostedText(patronOnly), "patreon tick must not count as webnovel posted");
+            Assert(!ManuscriptStats.IsPatreonPostedText("- [x] Posted on Webnovel (tick after publishing, then save)\n"), "webnovel tick must not count as patreon");
+
+            string root = TempDirectory("studio");
+            try
+            {
+                string volOne = Path.Combine(root, "Volume 1");
+                Directory.CreateDirectory(volOne);
+                string ch1 = Path.Combine(volOne, "Chapter 1.md");
+                string ch2 = Path.Combine(root, "Chapter 2.md");
+                File.WriteAllText(ch1, "# Chapter 1 — Start\n\nOpening line of the opening.\n\n## Scene A\n\n> The rain had stopped.\n\nMore prose here for scene A.\n\n## Scene B\n\nClosing beat of the chapter.\n", new UTF8Encoding(false));
+                File.WriteAllText(ch2, "# Chapter 2 — Turn\n\n- [x] Posted on Patreon early access\n- [x] Posted on Webnovel\n\nBody words follow here now.\n", new UTF8Encoding(false));
+
+                ManuscriptStats stats = ManuscriptStats.Compute(root);
+                Assert(stats.Chapters.Count == 2, "studio chapter count wrong: " + stats.Chapters.Count);
+                Assert(stats.PatreonCount == 1, "patron count wrong: " + stats.PatreonCount);
+                Assert(stats.PostedCount == 1, "posted count wrong: " + stats.PostedCount);
+                Assert(stats.PatronLead == 0, "patron lead should be zero: " + stats.PatronLead);
+                Assert(stats.WrittenAhead == 0, "written ahead should be 0 when the latest chapter is posted: " + stats.WrittenAhead);
+
+                ManuscriptOutline outline = ManuscriptOutline.Build(root);
+                Assert(outline.Chapters.Count == 2, "outline chapters wrong: " + outline.Chapters.Count);
+                Assert(outline.Volumes.Count >= 1, "outline volumes missing");
+                OutlineChapter first = outline.Chapters[0];
+                Assert(first.Scenes.Count == 2, "outline scenes wrong: " + first.Scenes.Count);
+                Assert(first.Scenes[0].Synopsis != null && first.Scenes[0].Synopsis.Contains("rain"), "scene synopsis should come from the quote");
+                Assert(first.Synopsis != null && first.Synopsis.Contains("Opening line"), "chapter synopsis fallback wrong: " + first.Synopsis);
+                Assert(first.Words > 0, "outline words must be positive");
+                Assert(first.Scenes[0].HeadingIndex == 1, "scene heading index wrong: " + first.Scenes[0].HeadingIndex);
+
+                string stamp = new DateTime(2026, 12, 20, 8, 30, 0).ToString("yyyyMMdd-HHmmss");
+                string snapPath = Snapshots.Write(root, "Chapter 1", File.ReadAllText(ch1), new DateTime(2026, 12, 20, 8, 30, 0));
+                Assert(File.Exists(snapPath), "snapshot file must be written");
+                Assert(snapPath.Contains(".snapshots"), "snapshot must live in .snapshots");
+                Assert(snapPath.Contains(stamp), "snapshot filename must carry the timestamp");
+                Assert(Snapshots.ListForChapter(root, "Chapter 1").Count == 1, "snapshot list should have one entry");
+                string collided = Snapshots.Write(root, "Chapter 1", "second copy", new DateTime(2026, 12, 20, 8, 30, 0));
+                Assert(collided != snapPath && File.Exists(collided), "snapshot collision must increment");
+                Assert(Snapshots.ListForChapter(root, "Chapter 1").Count == 2, "snapshot list should have two entries");
+                Assert(Snapshots.SanitizeTitle(@"..\evil..\x").IndexOf("..") < 0, "snapshot title must be sanitized");
+
+                string md = ManuscriptExport.BuildMarkdown("My Book", new[] { new ChapterExportItem { Title = "Chapter 1 — Start", Number = 1, Text = File.ReadAllText(ch1) } });
+                Assert(md.Contains("# Chapter 1 — Start") && md.Contains("Scene A"), "markdown export wrong");
+                string txt = ManuscriptExport.BuildPlainText("My Book", new[] { new ChapterExportItem { Title = "Chapter 1 — Start", Number = 1, Text = File.ReadAllText(ch1) } });
+                Assert(txt.Contains("Opening line") && txt.Contains("Scene A"), "plain export wrong");
+                string html = ManuscriptExport.BuildHtml("My Book", new[] { new ChapterExportItem { Title = "Chapter 1 — Start", Number = 1, Text = File.ReadAllText(ch1) } });
+                Assert(html.Contains("<h1>") && html.Contains("Scene A") && !html.Contains("<<"), "html export wrong");
+                Assert(ManuscriptExport.StripChapterHeading("# Chapter 7 — X\n\nBody") == "\nBody", "export must strip the chapter heading");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+
+        static void TestIcsImport()
+        {
+            string ics = string.Join("\r\n", new[]
+            {
+                "BEGIN:VCALENDAR",
+                "VERSION:2.0",
+                "PRODID:-//Win7Note SelfTest//EN",
+                "BEGIN:VEVENT",
+                "UID:allday-1@test",
+                "SUMMARY:Draft due\\, fi",
+                " nal plan",
+                "DESCRIPTION:Send the chapter\\nbefore noon",
+                "DTSTART;VALUE=DATE:20270210",
+                "DTEND;VALUE=DATE:20270211",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:utc-1@test",
+                "SUMMARY:Call editor",
+                "DTSTART:20270210T043000Z",
+                "DTEND:20270210T050000Z",
+                "BEGIN:VALARM",
+                "ACTION:DISPLAY",
+                "TRIGGER:-PT30M",
+                "END:VALARM",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:dhk-1@test",
+                "SUMMARY:Morning gym",
+                "DTSTART;TZID=Asia/Dhaka:20270208T080000",
+                "DTEND;TZID=Asia/Dhaka:20270208T090000",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:week-1@test",
+                "SUMMARY:Chapter club",
+                "DTSTART:20270201T180000",
+                "RRULE:FREQ=WEEKLY;BYDAY=MO,WE",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:daily3@test",
+                "SUMMARY:Word sprint",
+                "DTSTART:20270201T060000",
+                "RRULE:FREQ=DAILY;COUNT=3",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:exd@test",
+                "SUMMARY:Standup notes",
+                "DTSTART:20270201T093000",
+                "RRULE:FREQ=DAILY;COUNT=5",
+                "EXDATE:20270203T093000",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:mon-1@test",
+                "SUMMARY:Monthly royalty post",
+                "DTSTART:20270115T120000",
+                "RRULE:FREQ=MONTHLY;BYMONTHDAY=15",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:dead@test",
+                "SUMMARY:Never happened",
+                "DTSTART:20270205T100000",
+                "STATUS:CANCELLED",
+                "END:VEVENT",
+                "END:VCALENDAR"
+            });
+
+            var routines = new List<RoutineItem>();
+            IcsImportResult result = IcsImporter.ImportInto(routines, new[] { ics });
+
+            RoutineItem allday = FindRoutine(routines, "allday-1@test");
+            Assert(allday != null, "all-day event must import");
+            Assert(allday.Kind == "once" && allday.Date == "2027-02-10" && allday.Minutes == -1, "all-day fields wrong: " + allday.Kind + " " + allday.Date + " " + allday.Minutes);
+            Assert(allday.Title == "Draft due, final plan", "folded/escaped summary wrong: " + allday.Title);
+            Assert(allday.Notes.Contains("before noon"), "description must come across: " + allday.Notes);
+            Assert(allday.ReminderLeadMinutes == 15, "missing VALARM must default to a 15-minute reminder, got " + allday.ReminderLeadMinutes);
+
+            RoutineItem utc = FindRoutine(routines, "utc-1@test");
+            Assert(utc != null, "UTC event must import");
+            DateTime expectedUtc = TimeZoneInfo.ConvertTimeFromUtc(new DateTime(2027, 2, 10, 4, 30, 0, DateTimeKind.Utc), TimeZoneInfo.Local);
+            Assert(utc.Date == expectedUtc.ToString("yyyy-MM-dd") && utc.Minutes == expectedUtc.Hour * 60 + expectedUtc.Minute, "UTC event must convert to local time");
+            Assert(utc.ReminderLeadMinutes == 30, "VALARM -PT30M must become a 30-minute lead, got " + utc.ReminderLeadMinutes);
+
+            try
+            {
+                TimeZoneInfo dhaka = TimeZoneInfo.FindSystemTimeZoneById("Bangladesh Standard Time");
+                RoutineItem gym = FindRoutine(routines, "dhk-1@test");
+                Assert(gym != null, "TZID event must import");
+                DateTime expectedGym = TimeZoneInfo.ConvertTime(new DateTime(2027, 2, 8, 8, 0, 0), dhaka, TimeZoneInfo.Local);
+                Assert(gym.Date == expectedGym.ToString("yyyy-MM-dd") && gym.Minutes == expectedGym.Hour * 60 + expectedGym.Minute, "Asia/Dhaka event must convert to local time");
+            }
+            catch (TimeZoneNotFoundException) { }
+            catch (InvalidTimeZoneException) { }
+
+            RoutineItem weekly = FindRoutine(routines, "week-1@test");
+            Assert(weekly != null && weekly.Kind == "weekly", "unbounded weekly series must map natively");
+            Assert(weekly.DaysMask == ((1 << 1) | (1 << 3)), "weekly BYDAY mask wrong: " + weekly.DaysMask);
+            Assert(weekly.Minutes == 18 * 60, "weekly start time wrong: " + weekly.Minutes);
+
+            Assert(CountExternal(routines, "daily3@test|") == 3, "COUNT=3 daily series must expand to 3 routines");
+            Assert(FindDated(routines, "daily3@test|", "2027-02-03") != null, "expanded daily series must include its third day");
+            Assert(CountExternal(routines, "exd@test|") == 4, "EXDATE must drop one expanded occurrence");
+            Assert(FindDated(routines, "exd@test|", "2027-02-03") == null, "excluded date must not be imported");
+
+            int monthly = CountExternal(routines, "mon-1@test|");
+            Assert(monthly >= 24, "monthly series must expand for years ahead, got " + monthly);
+            Assert(FindDated(routines, "mon-1@test|", "2027-01-15") != null, "monthly series must start on DTSTART");
+
+            Assert(FindRoutine(routines, "dead@test") == null, "cancelled events must not import");
+            Assert(result.Skipped >= 1, "cancelled event must count as skipped");
+
+            int before = routines.Count;
+            IcsImportResult again = IcsImporter.ImportInto(routines, new[] { ics });
+            Assert(routines.Count == before, "re-import must not duplicate routines");
+            Assert(again.Added == 0 && again.Updated > 0, "re-import must update by ExternalId (added " + again.Added + ", updated " + again.Updated + ")");
+        }
+
+        static RoutineItem FindRoutine(List<RoutineItem> routines, string externalId)
+        {
+            foreach (RoutineItem item in routines)
+                if (item.ExternalId == externalId) return item;
+            return null;
+        }
+
+        static int CountExternal(List<RoutineItem> routines, string prefix)
+        {
+            int n = 0;
+            foreach (RoutineItem item in routines)
+                if (item.ExternalId != null && item.ExternalId.StartsWith(prefix)) n++;
+            return n;
+        }
+
+        static RoutineItem FindDated(List<RoutineItem> routines, string prefix, string date)
+        {
+            foreach (RoutineItem item in routines)
+                if (item.ExternalId != null && item.ExternalId.StartsWith(prefix) && item.Date == date) return item;
+            return null;
+        }
+
+
+        static void TestIcsImportHardening()
+        {
+            string ics = string.Join("\r\n", new[]
+            {
+                "BEGIN:VCALENDAR",
+                "VERSION:2.0",
+                "BEGIN:VTIMEZONE",
+                "TZID:Custom/Fake-Zone",
+                "BEGIN:STANDARD",
+                "DTSTART:20200101T000000",
+                "TZOFFSETFROM:+0530",
+                "TZOFFSETTO:+0530",
+                "END:STANDARD",
+                "END:VTIMEZONE",
+                "BEGIN:VEVENT",
+                "UID:fake@test",
+                "SUMMARY:Fake zone event",
+                "DTSTART;TZID=Custom/Fake-Zone:20270210T090000",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:fakeq@test",
+                "SUMMARY:Quoted zone event",
+                "DTSTART;TZID=\"Custom/Fake-Zone\":20270210T090000",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:meet@test",
+                "SUMMARY:Call with editor",
+                "DTSTART:20270212T150000",
+                "X-GOOGLE-CONFERENCE:https://meet.google.com/abc-defg-hij",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:notitle@test",
+                "DTSTART:20270203T120000",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:setpos@test",
+                "SUMMARY:Last weekday post",
+                "DTSTART:20270226T090000",
+                "RRULE:FREQ=MONTHLY;BYDAY=MO,TU,WE,TH,FR;BYSETPOS=-1",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:split@test",
+                "SUMMARY:Daily chapter push",
+                "DTSTART:20270201T100000",
+                "RRULE:FREQ=DAILY;COUNT=10",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:split@test",
+                "RECURRENCE-ID;RANGE=THISANDFUTURE:20270205T100000",
+                "SUMMARY:Daily chapter push (evenings)",
+                "DTSTART:20270205T180000",
+                "RRULE:FREQ=DAILY;COUNT=3",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "UID:sir@test",
+                "SUMMARY:[BENGALI TITLE PLACEHOLDER]",
+                "DTSTART:20270815T110000",
+                "END:VEVENT",
+                "END:VCALENDAR"
+            });
+            ics = ics.Replace("[BENGALI TITLE PLACEHOLDER]", "স্যার এর সাথে কল");
+
+            var routines = new List<RoutineItem>();
+            IcsImporter.ImportInto(routines, new[] { ics });
+
+            // VTIMEZONE-defined fixed offset (+05:30) must drive conversion
+            // when no system zone matches the TZID (quoted or not).
+            DateTime expectedFake = TimeZoneInfo.ConvertTimeFromUtc(new DateTime(2027, 2, 10, 3, 30, 0, DateTimeKind.Utc), TimeZoneInfo.Local);
+            foreach (string uid in new[] { "fake@test", "fakeq@test" })
+            {
+                RoutineItem item = FindRoutine(routines, uid);
+                Assert(item != null, uid + " must import via its VTIMEZONE");
+                Assert(item.Date == expectedFake.ToString("yyyy-MM-dd") && item.Minutes == expectedFake.Hour * 60 + expectedFake.Minute,
+                    uid + " must convert with the VTIMEZONE offset (got " + item.Date + " +" + item.Minutes + "m, want " + expectedFake + ")");
+            }
+
+            RoutineItem meet = FindRoutine(routines, "meet@test");
+            Assert(meet != null && meet.Notes.Contains("Google Meet") && meet.Notes.Contains("meet.google.com/abc-defg-hij"),
+                "Google Meet link must land in the notes, got: " + (meet == null ? "<missing>" : meet.Notes));
+
+            RoutineItem notitle = FindRoutine(routines, "notitle@test");
+            Assert(notitle != null && notitle.Title == "(Untitled event)", "missing SUMMARY must become (Untitled event)");
+
+            RoutineItem sir = FindRoutine(routines, "sir@test");
+            Assert(sir != null && sir.Title.Contains("স্যার"), "non-ASCII (Bengali) titles must survive the import");
+
+            // BYSETPOS=-1 over weekdays = last weekday of each month.
+            Assert(CountExternal(routines, "setpos@test|") >= 24, "BYSETPOS monthly series must expand for years, got " + CountExternal(routines, "setpos@test|"));
+            Assert(FindDated(routines, "setpos@test|", "2027-02-26") != null, "last weekday of Feb 2027 is Fri Feb 26");
+            Assert(FindDated(routines, "setpos@test|", "2027-03-31") != null, "last weekday of Mar 2027 is Wed Mar 31");
+            Assert(FindDated(routines, "setpos@test|", "2027-03-30") == null, "Mar 30 must not be imported by a BYSETPOS=-1 rule");
+
+            // THISANDFUTURE split: master stops before Feb 5, evenings take over.
+            Assert(CountExternal(routines, "split@test|") == 7, "split series total wrong: " + CountExternal(routines, "split@test|"));
+            Assert(CountExternal(routines, "split@test|R") == 3, "split sub-series must have its 3 evening occurrences");
+            RoutineItem feb4 = FindDated(routines, "split@test|2027", "2027-02-04");
+            Assert(feb4 != null && feb4.Minutes == 10 * 60, "master series must keep Feb 4 at 10:00");
+            RoutineItem feb5 = FindDated(routines, "split@test|", "2027-02-05");
+            Assert(feb5 != null && feb5.Minutes == 18 * 60, "Feb 5 must come from the split series at 18:00, got " + (feb5 == null ? "<missing>" : feb5.Minutes.ToString()));
+            Assert(FindDated(routines, "split@test|R", "2027-02-07") != null, "split series must run Feb 5-7");
+        }
+
+
+        static void TestStickyNotes()
+        {
+            string root = TempDirectory("stickies");
+            try
+            {
+                Assert(StickyNoteStore.Load(root).Count == 0, "missing sticky file must load as empty");
+
+                var item = new StickyNoteItem
+                {
+                    Text = "Call the editor at six\nSecond line here",
+                    LinkedFile = "Novel/Chapter 3.md",
+                    X = 640,
+                    Y = 120,
+                    Width = 260,
+                    Height = 200,
+                    Visible = true,
+                    AlwaysOnTop = false,
+                    Opacity = 0.65
+                };
+                StickyNoteStore.Save(root, new List<StickyNoteItem> { item });
+
+                List<StickyNoteItem> loaded = StickyNoteStore.Load(root);
+                Assert(loaded.Count == 1, "sticky round trip must load one note, got " + loaded.Count);
+                StickyNoteItem back = loaded[0];
+                Assert(back.Text == item.Text && back.LinkedFile == item.LinkedFile, "sticky text/link must round trip");
+                Assert(back.X == 640 && back.Y == 120 && back.Width == 260 && back.Height == 200, "sticky geometry must round trip");
+                Assert(back.AlwaysOnTop == false && back.Visible && Math.Abs(back.Opacity - 0.65) < 0.001, "sticky flags/opacity must round trip");
+                Assert(back.FirstLine() == "Call the editor at six", "FirstLine wrong: " + back.FirstLine());
+
+                var fresh = new StickyNoteItem();
+                Assert(fresh.Width >= 170 && fresh.Height >= 110 && fresh.Visible && fresh.AlwaysOnTop && fresh.Opacity == 1.0, "sticky defaults wrong");
+                Assert(!string.IsNullOrEmpty(fresh.Id) && !string.IsNullOrEmpty(fresh.Created), "sticky id/created must default");
+
+                File.WriteAllText(StickyNoteStore.PathFor(root), "{not json", new UTF8Encoding(false));
+                try { File.Delete(StickyNoteStore.PathFor(root) + ".bak"); } catch { }
+                Assert(StickyNoteStore.Load(root).Count == 0, "corrupt sticky file must fall back to empty");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+
+        static void TestModernTheme()
+        {
+            NotePalette light = NotePalette.Create(false);
+            NotePalette dark = NotePalette.Create(true);
+            Assert(!light.Dark && dark.Dark, "palette Dark flags wrong");
+            Assert(light.Editor.R > 248 && light.Editor.G > 248 && light.Editor.B > 248, "light editor must be white");
+            Assert(dark.Editor.R < 60 && dark.Editor.G < 60 && dark.Editor.B < 60, "dark editor must be dark");
+            Assert(light.Text.R < 80, "light text must be dark");
+            Assert(dark.Text.R > 180, "dark text must be light");
+            Assert(light.Accent.B > light.Accent.R + 60, "light accent must be blue-dominant");
+            Assert(dark.Accent.B > dark.Accent.R + 60, "dark accent must be blue-dominant");
+            foreach (Color c in new[] { light.Window, light.Panel, light.Border, dark.Window, dark.Panel, dark.Editor, dark.Border })
+            {
+                int max = Math.Max(c.R, Math.Max(c.G, c.B));
+                int min = Math.Min(c.R, Math.Min(c.G, c.B));
+                Assert(max - min <= 4, "neutral surface must stay neutral: " + c);
+            }
+            Assert(ModernMenuRenderer.Create(light) != null, "modern menu renderer must be creatable");
+            Assert(ModernMenuRenderer.Create(dark) != null, "modern menu renderer must be creatable for dark too");
+        }
+
+
+        static void TestImageAttachments()
+        {
+            string root = TempDirectory("images");
+            try
+            {
+                string notesDir = Path.Combine(root, "notes");
+                string srcDir = Path.Combine(root, "src");
+                Directory.CreateDirectory(notesDir);
+                Directory.CreateDirectory(srcDir);
+                string src = Path.Combine(srcDir, "My Screenshot!.PNG");
+                File.WriteAllBytes(src, new byte[] { 1, 2, 3, 4 });
+
+                Assert(ImageAttachments.IsImageFile(src), "png must be recognised as image");
+                Assert(!ImageAttachments.IsImageFile(Path.Combine(srcDir, "chapter.md")), "markdown must not be an image");
+                Assert(ImageAttachments.AltTextFor(src) == "My Screenshot", "alt text wrong: " + ImageAttachments.AltTextFor(src));
+
+                var stamp = new DateTime(2027, 1, 2, 3, 4, 5);
+                string dest = ImageAttachments.SaveImageFile(src, root, stamp);
+                Assert(File.Exists(dest), "copied image must exist in attachments");
+                Assert(Path.GetFileName(dest) == "20270102-030405-My-Screenshot.png", "attachment naming wrong: " + Path.GetFileName(dest));
+
+                string dest2 = ImageAttachments.SaveImageFile(src, root, stamp);
+                Assert(dest2 != dest && File.Exists(dest2), "same-second collision must uniquify");
+
+                string md = ImageAttachments.MarkdownFor(dest, notesDir, "My Screenshot");
+                Assert(md == "![My Screenshot](../attachments/20270102-030405-My-Screenshot.png)", "markdown reference wrong: " + md);
+
+                string resolved = ImageAttachments.ResolveImagePath("../attachments/20270102-030405-My-Screenshot.png", notesDir);
+                Assert(resolved == Path.GetFullPath(dest), "resolve round trip wrong: " + resolved);
+                Assert(ImageAttachments.ResolveImagePath("https://example.com/x.png", notesDir) == null, "remote images must not resolve locally");
+                Assert(ImageAttachments.ResolveImagePath("javascript:alert(1)", notesDir) == null, "scheme-ish targets must not resolve");
+
+                using (var bmp = new Bitmap(4, 4))
+                {
+                    string png = ImageAttachments.SaveImage(bmp, root, stamp);
+                    Assert(File.Exists(png) && png.EndsWith(".png"), "clipboard image must save as png");
+                }
+
+                Assert(SafeMarkdown.IsSafeRelativePath("attachments/a.png"), "relative attachment path must be safe");
+                Assert(!SafeMarkdown.IsSafeRelativePath("javascript:alert(1)"), "javascript: must be unsafe");
+                Assert(!SafeMarkdown.IsSafeRelativePath("//evil.example/x.png"), "protocol-relative must be unsafe");
+            }
+            finally
+            {
+                try { Directory.Delete(root, true); } catch { }
+            }
+        }
+
+
+        static void TestMarkdownLinks()
+        {
+            string text = "See ![shot](attachments/a.png) and [site](https://example.com) end";
+            string target;
+            bool isImage;
+            Assert(MarkdownLinks.TryParseAt(text, text.IndexOf("shot"), out target, out isImage), "image token must parse");
+            Assert(isImage && target == "attachments/a.png", "image target wrong: " + target);
+            Assert(MarkdownLinks.TryParseAt(text, text.IndexOf("example"), out target, out isImage), "link token must parse");
+            Assert(!isImage && target == "https://example.com", "link target wrong: " + target);
+            Assert(!MarkdownLinks.TryParseAt(text, 0, out target, out isImage), "plain text must not parse as a link");
+            Assert(!MarkdownLinks.TryParseAt(text, text.Length - 1, out target, out isImage), "trailing text must not parse as a link");
+            string titled = "![a](attachments/b.png \"Title\")";
+            Assert(MarkdownLinks.TryParseAt(titled, 3, out target, out isImage) && target == "attachments/b.png", "titled image target wrong: " + target);
+            Assert(MarkdownLinks.IsNoteFile("chapter.md") && !MarkdownLinks.IsNoteFile("pic.png"), "note-file check wrong");
+        }
+
+
+        static void TestHostileInputs()
+        {
+            // --- Markdown rendering: attribute breakout and scheme smuggling ---
+            string html = SafeMarkdown.ToHtml("![x](a.png\"onerror=\"alert(1))", "t");
+            Assert(!html.Contains("\"onerror=\""), "img src quote-breakout must be encoded: " + html);
+            Assert(!SafeMarkdown.ToHtml("![x](data:text/html;base64,PHNjcmlwdD4=)", "t").Contains("<img"), "data: images must not emit <img>");
+            Assert(!SafeMarkdown.ToHtml("[x](javascript:alert(1))", "t").Contains("href=\"javascript:"), "javascript: links must be stripped");
+            Assert(SafeMarkdown.ToHtml("![x](attachments/a.png)", "t").Contains("<img src=\"attachments/a.png\""), "local attachment must emit <img>");
+
+            // --- Path safety: traversal and reserved names ---
+            Assert(Snapshots.SanitizeTitle("../../evil") == "Chapter", "traversal title must collapse to Chapter");
+            Assert(Snapshots.SanitizeTitle("..") == "Chapter", "dotdot title must collapse");
+            Assert(PathSafety.SafeFileName("CON.txt") == null, "reserved device name must be rejected");
+            Assert(PathSafety.SafeFileName("a/b") == null, "separator in name must be rejected");
+            Assert(!PathSafety.IsWithin(@"C:\notes", @"C:\notes\..\windows\evil.md", false), "escape via .. must be outside");
+            Assert(PathSafety.IsWithin(@"C:\notes", @"C:\notes\sub\a.md", false), "inside path must be within");
+
+            // --- Image path resolution: schemes never resolve to local files ---
+            Assert(ImageAttachments.ResolveImagePath("data:image/png;base64,AAAA", @"C:\notes") == null, "data: URI must not resolve");
+            Assert(ImageAttachments.ResolveImagePath("https://example.com/a.png", @"C:\notes") == null, "https must not resolve locally");
+
+            // --- Link-at-caret on a pathological line must stay fast (windowed scan) ---
+            var sb = new StringBuilder();
+            sb.Append('!', 30000);
+            sb.Append('[', 30000);
+            string hostile = sb.ToString();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            string target;
+            bool isImage;
+            bool found = MarkdownLinks.TryParseAt(hostile, 45000, out target, out isImage);
+            watch.Stop();
+            Assert(!found, "bracket flood must not parse as a link");
+            Assert(watch.ElapsedMilliseconds < 2000, "link scan must stay fast on hostile lines: " + watch.ElapsedMilliseconds + "ms");
+
+            // --- RoutineSchedule: absurd ranges clamp instead of flooding ---
+            var daily = new RoutineItem { Title = "d", Kind = "daily", Minutes = 600, Enabled = true };
+            List<DateTime> many = RoutineSchedule.OccurrencesBetween(daily, new DateTime(2027, 1, 1), DateTime.MaxValue);
+            Assert(many.Count == 3661, "occurrences must clamp to ~10 years, got " + many.Count);
+            List<DateTime> edge = RoutineSchedule.OccurrencesBetween(daily, DateTime.MaxValue.AddDays(-2), DateTime.MaxValue);
+            Assert(edge.Count <= 3, "edge-of-time range must not throw or flood, got " + edge.Count);
+
+            // --- ICS importer: hostile documents are bounded, never fatal ---
+            var items = new List<RoutineItem>();
+            string flood = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:flood1\r\nDTSTART:20270101T090000\r\nSUMMARY:Flood\r\nRRULE:FREQ=DAILY;COUNT=100000000\r\nEND:VEVENT\r\nEND:VCALENDAR";
+            IcsImporter.ImportInto(items, new List<string> { flood });
+            Assert(items.Count <= 1000, "COUNT flood must cap at the per-series limit, got " + items.Count);
+
+            string[] hostileDocs =
+            {
+                "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:x\r\nDTSTART:20270230T250000\r\nSUMMARY:Bad\r\nEND:VEVENT\r\nEND:VCALENDAR",
+                "not a calendar at all",
+                "",
+                "BEGIN:VEVENT\r\nUID:unclosed\r\nDTSTART:20270101T090000\r\nSUMMARY:Never closed",
+                "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:y\r\nDTSTART:20270101T090000\r\nSUMMARY:Monthly\r\nRRULE:FREQ=MONTHLY;BYMONTHDAY=31;BYSETPOS=999\r\nEND:VEVENT\r\nEND:VCALENDAR"
+            };
+            foreach (string doc in hostileDocs)
+            {
+                var list = new List<RoutineItem>();
+                IcsImporter.ImportInto(list, new List<string> { doc }); // must not throw
+            }
+
+            // --- Shell protocol handlers must never execute from note text ---
+            Assert(!MarkdownLinks.IsSafeExternalUrl("msdt:/id%20PCWDiagnostic"), "msdt: must be refused");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("search-ms:query=foo"), "search-ms: must be refused");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("javascript:alert(1)"), "javascript: refused");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("data:text/html,<script>1</script>"), "data: refused");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("file:///C:/Windows/win.ini"), "file: is not an external url");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("custom-app://launch"), "custom protocol refused");
+            Assert(!MarkdownLinks.IsSafeExternalUrl(" http://example.com"), "padded url refused");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("http://exa mple.com"), "space-in-url refused");
+            Assert(MarkdownLinks.IsSafeExternalUrl("https://example.com/x"), "https allowed");
+            Assert(MarkdownLinks.IsSafeExternalUrl("HTTPS://example.com/x"), "uppercase scheme allowed");
+            Assert(MarkdownLinks.IsSafeExternalUrl("mailto:a@b.com"), "mailto allowed");
+            Assert(!MarkdownLinks.IsSafeExternalUrl("example.com/path"), "relative is not external");
+
+            // --- UNC / network paths never resolve (SMB/NTLM leak via F9 or viewer) ---
+            Assert(ImageAttachments.ResolveImagePath(@"\\evil.example\share\a.png", @"C:\notes") == null, "UNC must not resolve");
+            Assert(ImageAttachments.ResolveImagePath("file://evil.example/share/a.png", @"C:\notes") == null, "file:// UNC must not resolve");
+            Assert(ImageAttachments.ResolveImagePath("//evil.example/share/a.png", @"C:\notes") == null, "protocol-relative UNC must not resolve");
+
+            // --- Scoped resolution for passive rendering ---
+            Assert(ImageAttachments.ResolveImagePath("../attachments/a.png", @"C:\notes\ch", @"C:\notes") == @"C:\notes\attachments\a.png", "scoped inside root ok");
+            Assert(ImageAttachments.ResolveImagePath("../../secret.png", @"C:\notes\ch", @"C:\notes") == null, "scoped escape refused");
+            Assert(ImageAttachments.ResolveImagePath(@"D:\media\a.png", @"C:\notes", @"C:\notes") == null, "scoped absolute outside refused");
+
+            // --- Image bombs: pixel limit pure checks ---
+            Assert(ImageAttachments.IsWithinPixelLimit(6000, 4000), "24MP ok");
+            Assert(!ImageAttachments.IsWithinPixelLimit(10000, 5001), "over-50MP refused");
+            Assert(!ImageAttachments.IsWithinPixelLimit(0, 100), "zero width refused");
+            Assert(!ImageAttachments.IsWithinPixelLimit(-5, 100), "negative refused");
+
+            // --- Pipe reader: overlong lines dropped, normal lines intact ---
+            using (var sr = new StringReader("short.md\n" + new string('x', 5000) + "\nnever.md\n"))
+            {
+                Assert(Program.ReadLimitedLine(sr) == "short.md", "pipe line 1 must pass");
+                Assert(Program.ReadLimitedLine(sr) == null, "overlong pipe line must be dropped");
+            }
+            Assert(Program.ReadLimitedLine(new StringReader("")) == null, "pipe EOF must be null");
+            Assert(Program.ReadLimitedLine(new StringReader("only.md")) == "only.md", "unterminated last pipe line ok");
+            var pipeSecurity = Program.CreatePipeSecurity();
+            Assert(pipeSecurity == null || !pipeSecurity.AreAccessRulesProtected, "pipe security must be constructible");
+
+            // --- JSON stores: depth bomb + oversize files fall back, never die ---
+            Assert(!JsonFileStore.HasExcessiveDepth("{\"a\":[1,2,{\"b\":\"[[[[\"}]}", 100), "normal json ok");
+            Assert(JsonFileStore.HasExcessiveDepth(new string('[', 5000), 100), "deep nesting detected");
+            Assert(!JsonFileStore.HasExcessiveDepth("{\"a\":\"\\\"[[[[[[\"}", 100), "brackets inside strings ignored");
+            string jsonRoot = TempDirectory("jsonhostile");
+            try
+            {
+                string mainPath = Path.Combine(jsonRoot, "store.json");
+                File.WriteAllText(mainPath + ".bak", "{\"a\":\"b\"}");
+                using (var fs = new FileStream(mainPath, FileMode.CreateNew, FileAccess.Write))
+                    fs.SetLength(JsonFileStore.MaxStoreBytes + 1);
+                var fallback = JsonFileStore.LoadWithBackup<Dictionary<string, string>>(mainPath);
+                Assert(fallback != null && fallback["a"] == "b", "oversize main store must fall back to .bak");
+
+                File.WriteAllText(mainPath, new string('[', 5000) + new string(']', 5000));
+                var fallback2 = JsonFileStore.LoadWithBackup<Dictionary<string, string>>(mainPath);
+                Assert(fallback2 != null && fallback2["a"] == "b", "depth-bomb main store must fall back to .bak");
+            }
+            finally
+            {
+                try { Directory.Delete(jsonRoot, true); } catch { }
+            }
+
+            // --- Markdown regex floods must stay fast ---
+            var mdWatch = System.Diagnostics.Stopwatch.StartNew();
+            SafeMarkdown.ToHtml(new string('-', 60000) + "!", "t");
+            var starText = new StringBuilder();
+            for (int i = 0; i < 20000; i++) starText.Append("**a");
+            SafeMarkdown.ToHtml(starText.ToString(), "t");
+            var ruleText = new StringBuilder();
+            for (int i = 0; i < 30000; i++) ruleText.Append("- ");
+            ruleText.Append('!');
+            PostingText.Convert(ruleText.ToString(), false);
+            mdWatch.Stop();
+            Assert(mdWatch.ElapsedMilliseconds < 5000, "markdown floods must stay fast: " + mdWatch.ElapsedMilliseconds + "ms");
+
+            // --- ICS whole-import budgets ---
+            var floodItems = new List<RoutineItem>();
+            var floodSb = new StringBuilder("BEGIN:VCALENDAR\r\n");
+            for (int i = 0; i < 12000; i++)
+                floodSb.Append("BEGIN:VEVENT\r\nUID:e").Append(i).Append("\r\nDTSTART:20270101T090000\r\nSUMMARY:E").Append(i).Append("\r\nEND:VEVENT\r\n");
+            floodSb.Append("END:VCALENDAR");
+            IcsImporter.ImportInto(floodItems, new List<string> { floodSb.ToString() });
+            Assert(floodItems.Count <= 10000, "event budget must cap imports, got " + floodItems.Count);
+
+            var seriesItems = new List<RoutineItem>();
+            var seriesSb = new StringBuilder("BEGIN:VCALENDAR\r\n");
+            for (int i = 0; i < 100; i++)
+                seriesSb.Append("BEGIN:VEVENT\r\nUID:s").Append(i).Append("\r\nDTSTART:20270101T090000\r\nSUMMARY:S").Append(i).Append("\r\nRRULE:FREQ=DAILY;COUNT=1000\r\nEND:VEVENT\r\n");
+            seriesSb.Append("END:VCALENDAR");
+            IcsImporter.ImportInto(seriesItems, new List<string> { seriesSb.ToString() });
+            Assert(seriesItems.Count > 0 && seriesItems.Count <= 20000, "materialized budget must cap expansion, got " + seriesItems.Count);
+
+            var lineFlood = new StringBuilder();
+            for (int i = 0; i < 1000001; i++) lineFlood.Append("x\n");
+            var lineItems = new List<RoutineItem>();
+            IcsImporter.ImportInto(lineItems, new List<string> { lineFlood.ToString() });
+            Assert(lineItems.Count == 0, "line-flood text must be skipped wholesale");
+
+            // Year-9999 DTSTART + oversized summary: bounded, truncated, no throw.
+            var edgeItems = new List<RoutineItem>();
+            string edgeDoc = "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:edge\r\nDTSTART:99991231T090000\r\nSUMMARY:" + new string('x', 5000) + "\r\nRRULE:FREQ=DAILY;COUNT=5\r\nEND:VEVENT\r\nEND:VCALENDAR";
+            IcsImporter.ImportInto(edgeItems, new List<string> { edgeDoc });
+            foreach (RoutineItem it in edgeItems) Assert(it.Title == null || it.Title.Length <= 500, "edge title must be truncated");
+
+            var longItems = new List<RoutineItem>();
+            IcsImporter.ImportInto(longItems, new List<string> { "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:long\r\nDTSTART:20270101T090000\r\nSUMMARY:" + new string('y', 5000) + "\r\nEND:VEVENT\r\nEND:VCALENDAR" });
+            Assert(longItems.Count == 1 && longItems[0].Title.Length <= 500, "long summary must truncate to title cap");
+        }
+
     }
 }

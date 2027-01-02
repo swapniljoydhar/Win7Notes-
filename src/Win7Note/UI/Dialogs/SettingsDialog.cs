@@ -31,6 +31,8 @@ namespace Win7Note
         Label folderLabel;
         string notesFolder;
         NumericUpDown wordTargetBox;
+        NumericUpDown dailyGoalBox;
+        NumericUpDown chapterGoalBox;
         ComboBox sprintBox;
 
         public string ThemeValue { get; private set; }
@@ -47,6 +49,8 @@ namespace Win7Note
         public string NotesFolderValue { get; private set; }
         public int WordTargetValue { get; private set; }
         public int SprintMinutesValue { get; private set; }
+        public int DailyWordGoalValue { get; private set; }
+        public int ChapterWordTargetValue { get; private set; }
 
         public SettingsDialog(AppSettings current, NotePalette palette, bool startWithWindows)
         {
@@ -70,12 +74,12 @@ namespace Win7Note
             Controls.Add(header);
 
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 58, BackColor = this.palette.Panel };
-            var saveButton = MakeButton("Save settings", this.palette, true);
+            var saveButton = UIHelpers.MakeDialogButton("Save settings", this.palette, true);
             saveButton.Size = new Size(126, 30);
             saveButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             saveButton.Location = new Point(ClientSize.Width - 142, 14);
             saveButton.Click += delegate { ReadControls(); DialogResult = DialogResult.OK; Close(); };
-            var cancelButton = MakeButton("Cancel", this.palette, false);
+            var cancelButton = UIHelpers.MakeDialogButton("Cancel", this.palette, false);
             cancelButton.Size = new Size(116, 30);
             cancelButton.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             cancelButton.Location = new Point(ClientSize.Width - 266, 14);
@@ -122,7 +126,7 @@ namespace Win7Note
                 Height = 28,
                 Margin = new Padding(0, 0, 8, 0)
             };
-            var chooseFont = MakeButton("Choose font…", this.palette, false);
+            var chooseFont = UIHelpers.MakeDialogButton("Choose font…", this.palette, false);
             chooseFont.Size = new Size(110, 28);
             chooseFont.Click += delegate { ChooseEditorFont(); };
             var fontRow = MakeRow();
@@ -174,7 +178,7 @@ namespace Win7Note
             var notesBody = MakeBody(notesCard);
             notesBody.Controls.Add(MakeSectionTitle("Notes & writing goals"));
             folderLabel = new Label { Text = notesFolder, ForeColor = this.palette.Muted, AutoSize = false, Width = 400, Height = 20, Margin = new Padding(0, 2, 8, 0) };
-            var browseButton = MakeButton("Browse…", this.palette, false);
+            var browseButton = UIHelpers.MakeDialogButton("Browse…", this.palette, false);
             browseButton.Size = new Size(92, 28);
             browseButton.Click += delegate { BrowseNotesFolder(); };
             var folderRow = MakeRow();
@@ -216,6 +220,36 @@ namespace Win7Note
             sprintRow.Controls.Add(new Label { Text = "Sprint length:", ForeColor = this.palette.Text, AutoSize = true, Margin = new Padding(0, 5, 8, 0) });
             sprintRow.Controls.Add(sprintBox);
             notesBody.Controls.Add(sprintRow);
+            dailyGoalBox = new NumericUpDown
+            {
+                Minimum = 0,
+                Maximum = 100000,
+                Increment = 100,
+                ThousandsSeparator = true,
+                Width = 150,
+                BackColor = this.palette.Editor,
+                ForeColor = this.palette.Text,
+                Value = Math.Max(0, Math.Min(100000, current.DailyWordGoal))
+            };
+            var dailyRow = MakeRow();
+            dailyRow.Controls.Add(new Label { Text = "Daily word goal (0 = any writing counts):", ForeColor = this.palette.Text, AutoSize = true, Margin = new Padding(0, 5, 8, 0) });
+            dailyRow.Controls.Add(dailyGoalBox);
+            notesBody.Controls.Add(dailyRow);
+            chapterGoalBox = new NumericUpDown
+            {
+                Minimum = 0,
+                Maximum = 100000,
+                Increment = 100,
+                ThousandsSeparator = true,
+                Width = 150,
+                BackColor = this.palette.Editor,
+                ForeColor = this.palette.Text,
+                Value = Math.Max(0, Math.Min(100000, current.ChapterWordTarget))
+            };
+            var chapterRow = MakeRow();
+            chapterRow.Controls.Add(new Label { Text = "Chapter target for new chapters (0 = none):", ForeColor = this.palette.Text, AutoSize = true, Margin = new Padding(0, 5, 8, 0) });
+            chapterRow.Controls.Add(chapterGoalBox);
+            notesBody.Controls.Add(chapterRow);
             stack.Controls.Add(notesCard);
             FixCardHeights(stack);
         }
@@ -254,6 +288,8 @@ namespace Win7Note
             NotesFolderValue = notesFolder;
             WordTargetValue = (int)wordTargetBox.Value;
             SprintMinutesValue = SprintOptions[Math.Max(0, sprintBox.SelectedIndex)];
+            DailyWordGoalValue = (int)dailyGoalBox.Value;
+            ChapterWordTargetValue = (int)chapterGoalBox.Value;
         }
 
         void ChooseEditorFont()
@@ -376,26 +412,6 @@ namespace Win7Note
                 BackColor = palette.Editor,
                 Margin = new Padding(0, 1, 0, 1)
             };
-        }
-
-        static Button MakeButton(string text, NotePalette p, bool primary)
-        {
-            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30 };
-            button.FlatAppearance.BorderColor = p.Border;
-            button.FlatAppearance.MouseOverBackColor = p.Hover;
-            button.FlatAppearance.MouseDownBackColor = p.Selected;
-            if (primary)
-            {
-                button.BackColor = p.Accent;
-                button.ForeColor = p.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
-                button.FlatAppearance.BorderColor = p.Accent;
-            }
-            else
-            {
-                button.BackColor = p.Panel;
-                button.ForeColor = p.Text;
-            }
-            return button;
         }
     }
 }

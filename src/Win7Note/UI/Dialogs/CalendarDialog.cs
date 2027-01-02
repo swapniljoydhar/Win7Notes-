@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.IO;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -19,6 +20,7 @@ namespace Win7Note
         readonly List<RoutineItem> items;
         readonly NotePalette palette;
         readonly Action persist;
+        readonly string notesRoot;
         readonly MonthCalendar calendar;
         readonly ListBox agenda;
         readonly Label dateLabel;
@@ -28,11 +30,16 @@ namespace Win7Note
         readonly Font smallFont;
         readonly List<AgendaRow> rows = new List<AgendaRow>();
 
-        public CalendarDialog(List<RoutineItem> items, NotePalette palette, Action persist)
+        // Set when the user double-clicks a routine that can be started; the caller starts its session.
+        public RoutineItem SessionToStart { get; private set; }
+        public DateTime SessionOccurrence { get; private set; }
+
+        public CalendarDialog(List<RoutineItem> items, NotePalette palette, Action persist, string notesRoot)
         {
             this.items = items ?? new List<RoutineItem>();
             this.palette = palette ?? NotePalette.Create(false);
             this.persist = persist ?? delegate { };
+            this.notesRoot = notesRoot ?? "";
             titleFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
             timeFont = new Font("Segoe UI", 9f, FontStyle.Bold);
             smallFont = new Font("Segoe UI", 8f);
@@ -73,27 +80,39 @@ namespace Win7Note
             body.Panel1.Controls.Add(calendar);
 
             var leftButtons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, Padding = new Padding(8, 6, 8, 0), BackColor = this.palette.Panel, WrapContents = false };
-            var todayButton = MakeButton("Today", false);
+            var todayButton = UIHelpers.MakeDialogButton("Today", palette, false, true);
             todayButton.Click += delegate { calendar.SelectionStart = DateTime.Today; calendar.SetDate(DateTime.Today); RefreshAgenda(); };
-            var newButton = MakeButton("New routine", true);
+            var newButton = UIHelpers.MakeDialogButton("New routine", palette, true, true);
             newButton.Click += delegate { EditRoutine(null); };
+            var importButton = UIHelpers.MakeDialogButton("Import .ics…", palette, false, true);
+            importButton.Click += delegate { ImportIcsFiles(); };
             leftButtons.Controls.Add(todayButton);
             leftButtons.Controls.Add(newButton);
+            leftButtons.Controls.Add(importButton);
             body.Panel1.Controls.Add(leftButtons);
 
             var presetLabel = new Label { Text = "Writer presets:", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(10, 0) };
-            var presetPanel = new Panel { Dock = DockStyle.Top, Height = 74, Padding = new Padding(8, 4, 8, 6), BackColor = this.palette.Panel };
+            var presetPanel = new Panel { Dock = DockStyle.Top, Height = 186, Padding = new Padding(8, 4, 8, 6), BackColor = this.palette.Panel };
             presetPanel.Controls.Add(presetLabel);
             var presetRow = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 22, 0, 0), WrapContents = true, BackColor = this.palette.Panel };
-            var morning = MakeButton("Morning pages", false);
-            morning.Click += delegate { AddPreset("Morning pages — 10 minutes of anything", "daily", 0, 8 * 60, 10); };
-            var evening = MakeButton("Evening drafting", false);
-            evening.Click += delegate { AddPreset("Evening drafting session", "daily", 0, 19 * 60, 15); };
-            var weekly = MakeButton("Weekly review (Sun)", false);
-            weekly.Click += delegate { AddPreset("Weekly chapter review", "weekly", RoutineSchedule.MaskFor(DayOfWeek.Sunday), 17 * 60, 60); };
+            var morning = UIHelpers.MakeDialogButton("Morning pages", palette, false, true);
+            morning.Click += delegate { AddPreset("Morning pages — 10 minutes of anything", "daily", 0, 8 * 60, 10, 750, 10, false); };
+            var evening = UIHelpers.MakeDialogButton("Evening drafting", palette, false, true);
+            evening.Click += delegate { AddPreset("Evening drafting session", "daily", 0, 19 * 60, 15, 1000, 25, false); };
+            var weekly = UIHelpers.MakeDialogButton("Weekly review (Sun)", palette, false, true);
+            weekly.Click += delegate { AddPreset("Weekly chapter review", "weekly", RoutineSchedule.MaskFor(DayOfWeek.Sunday), 17 * 60, 60, 0, 0, false); };
+            var release = UIHelpers.MakeDialogButton("Release chapter", palette, false, true);
+            release.Click += delegate { AddPreset("Release chapter", "daily", 0, 12 * 60, 10, 0, 0, true); };
+            var ahead = UIHelpers.MakeDialogButton("Write ahead (advance)", palette, false, true);
+            ahead.Click += delegate { AddPreset("Write ahead — advance chapters", "daily", 0, 17 * 60, 15, 2000, 45, false); };
+            var patreonEarly = UIHelpers.MakeDialogButton("Patreon early chapter", palette, false, true);
+            patreonEarly.Click += delegate { AddPreset("Patreon early-access chapter", "daily", 0, 18 * 60, 10, 0, 0, false); };
             presetRow.Controls.Add(morning);
             presetRow.Controls.Add(evening);
             presetRow.Controls.Add(weekly);
+            presetRow.Controls.Add(release);
+            presetRow.Controls.Add(ahead);
+            presetRow.Controls.Add(patreonEarly);
             presetPanel.Controls.Add(presetRow);
             body.Panel1.Controls.Add(presetPanel);
 
@@ -117,13 +136,24 @@ namespace Win7Note
             };
             agenda.DrawItem += DrawAgendaItem;
             agenda.MouseDown += AgendaMouseDown;
-            agenda.MouseDoubleClick += delegate { EditSelected(); };
+            agenda.MouseDoubleClick += delegate
+            {
+                AgendaRow row = agenda.SelectedItem as AgendaRow;
+                if (row != null && RoutineSchedule.CanStartSession(row.Item))
+                {
+                    SessionToStart = row.Item;
+                    SessionOccurrence = row.Occurrence;
+                    DialogResult = DialogResult.OK;
+                    Close();
+                }
+                else EditSelected();
+            };
             body.Panel2.Controls.Add(agenda);
 
             var agendaButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 44, Padding = new Padding(10, 8, 10, 0), FlowDirection = FlowDirection.RightToLeft, WrapContents = false, BackColor = this.palette.Panel };
-            var editButton = MakeButton("Edit…", false);
+            var editButton = UIHelpers.MakeDialogButton("Edit…", palette, false, true);
             editButton.Click += delegate { EditSelected(); };
-            var deleteButton = MakeButton("Delete", false);
+            var deleteButton = UIHelpers.MakeDialogButton("Delete", palette, false, true);
             deleteButton.Click += delegate { DeleteSelected(); };
             agendaButtons.Controls.Add(editButton);
             agendaButtons.Controls.Add(deleteButton);
@@ -194,7 +224,7 @@ namespace Win7Note
             agenda.Invalidate();
         }
 
-        void AddPreset(string title, string kind, int daysMask, int minutes, int lead)
+        void AddPreset(string title, string kind, int daysMask, int minutes, int lead, int goalWords, int sprintMinutes, bool useInkstoneTime)
         {
             var item = new RoutineItem
             {
@@ -204,6 +234,9 @@ namespace Win7Note
                 Minutes = minutes,
                 ReminderLeadMinutes = lead,
                 Enabled = true,
+                GoalWords = goalWords,
+                SprintMinutes = sprintMinutes,
+                UseInkstoneTime = useInkstoneTime,
                 Date = SelectedDate.ToString("yyyy-MM-dd")
             };
             items.Add(item);
@@ -214,7 +247,7 @@ namespace Win7Note
 
         void EditRoutine(RoutineItem existing)
         {
-            using (var dialog = new RoutineEditDialog(existing, SelectedDate, palette))
+            using (var dialog = new RoutineEditDialog(existing, SelectedDate, notesRoot, palette))
             {
                 if (dialog.ShowDialog(this) != DialogResult.OK || dialog.Result == null) return;
                 if (existing == null) items.Add(dialog.Result);
@@ -290,7 +323,7 @@ namespace Win7Note
                 }
             }
             Color titleColor = row.Done ? palette.Muted : (item.Enabled ? palette.Text : palette.Muted);
-            string time = RoutineSchedule.TimeLabel(item);
+            string time = RoutineSchedule.OccurrenceTimeLabel(item, row.Occurrence);
             TextRenderer.DrawText(e.Graphics, time, timeFont,
                 new Rectangle(e.Bounds.X + 32, e.Bounds.Y + 3, 64, 16),
                 item.Enabled ? palette.Accent : palette.Muted, TextFormatFlags.Left | TextFormatFlags.NoPrefix);
@@ -304,32 +337,66 @@ namespace Win7Note
                     new Rectangle(e.Bounds.X + 100, e.Bounds.Y + 20, e.Bounds.Width - 110, 14),
                     palette.Muted, TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             }
-            else if (item.HasReminder)
+            else if (item.HasReminder || !string.IsNullOrWhiteSpace(item.LinkedFile) || item.GoalWords > 0 || item.SprintMinutes > 0)
             {
-                TextRenderer.DrawText(e.Graphics, "Alarm: " + RoutineSchedule.LeadLabel(item.ReminderLeadMinutes).ToLowerInvariant(), smallFont,
+                string second = RoutineSchedule.DetailLabel(item, true);
+                TextRenderer.DrawText(e.Graphics, second, smallFont,
                     new Rectangle(e.Bounds.X + 100, e.Bounds.Y + 20, e.Bounds.Width - 110, 14),
                     palette.Muted, TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
             }
         }
 
-        Button MakeButton(string text, bool primary)
+        // Imports iCalendar (.ics) files — e.g. Google Calendar → Settings →
+        // Import & export → Export (unzip first, then pick the .ics files).
+        // Events merge into the local routines by Google event ID, so
+        // importing the same export again updates rather than duplicates.
+        void ImportIcsFiles()
         {
-            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30, AutoSize = true, Padding = new Padding(9, 0, 9, 0) };
-            button.FlatAppearance.BorderColor = palette.Border;
-            button.FlatAppearance.MouseOverBackColor = palette.Hover;
-            button.FlatAppearance.MouseDownBackColor = palette.Selected;
-            if (primary)
+            using (var dialog = new OpenFileDialog())
             {
-                button.BackColor = palette.Accent;
-                button.ForeColor = palette.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
-                button.FlatAppearance.BorderColor = palette.Accent;
+                dialog.Title = "Import calendar (.ics) — Google Calendar: Settings → Import & export → Export";
+                dialog.Filter = "iCalendar files (*.ics;*.ical;*.ifb)|*.ics;*.ical;*.ifb|All files (*.*)|*.*";
+                dialog.Multiselect = true;
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+                var texts = new List<string>();
+                var errors = new List<string>();
+                foreach (string path in dialog.FileNames)
+                {
+                    try
+                    {
+                        // A calendar export gone wrong (or a hostile file) must not
+                        // be slurped whole into memory before parsing ever starts.
+                        if (new FileInfo(path).Length > 16 * 1024 * 1024)
+                        {
+                            errors.Add(Path.GetFileName(path) + ": file too large (16 MB limit)");
+                            continue;
+                        }
+                        texts.Add(File.ReadAllText(path));
+                    }
+                    catch (Exception ex) { errors.Add(Path.GetFileName(path) + ": " + ex.Message); }
+                }
+                if (texts.Count == 0)
+                {
+                    MessageBox.Show(this, "No calendar files could be read." + (errors.Count > 0 ? "\n\n" + string.Join("\n", errors.ToArray()) : ""), "Import calendar", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
+
+                IcsImportResult result;
+                try { result = IcsImporter.ImportInto(items, texts); }
+                catch (Exception ex)
+                {
+                    MessageBox.Show(this, "Import failed.\n\n" + ex.Message, "Import calendar", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                    return;
+                }
+                persist();
+                RefreshBoldDates();
+                RefreshAgenda();
+
+                string summary = result.SummaryText();
+                if (errors.Count > 0) summary += "\n\nCould not read: " + string.Join("; ", errors.ToArray());
+                MessageBox.Show(this, summary, "Calendar imported", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
-            else
-            {
-                button.BackColor = palette.Panel;
-                button.ForeColor = palette.Text;
-            }
-            return button;
         }
     }
 }

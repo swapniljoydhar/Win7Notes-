@@ -2,9 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -61,6 +58,7 @@ namespace Win7Note
             edit.DropDownItems.Add(Item("Cu&t", Keys.Control | Keys.X, delegate { editor.Cut(); }));
             edit.DropDownItems.Add(Item("&Copy", Keys.Control | Keys.C, delegate { editor.Copy(); }));
             edit.DropDownItems.Add(Item("&Paste", Keys.Control | Keys.V, delegate { editor.Paste(); }));
+            edit.DropDownItems.Add(Item("Insert &image\u2026", Keys.Control | Keys.Shift | Keys.I, delegate { InsertImageFromPicker(); }));
             edit.DropDownItems.Add(Item("Select &all", Keys.Control | Keys.A, delegate { editor.SelectAll(); }));
             edit.DropDownItems.Add(new ToolStripSeparator());
             edit.DropDownItems.Add(Item("&Find...", Keys.Control | Keys.F, delegate { ShowFind(false); }));
@@ -78,6 +76,9 @@ namespace Win7Note
             });
             tools.DropDownItems.Add(autoCorrectItem);
             tools.DropDownItems.Add(new ToolStripSeparator());
+            stickyMenu = new ToolStripMenuItem("&Sticky notes");
+            stickyMenu.DropDownOpening += delegate { RefreshStickyMenu(); };
+            tools.DropDownItems.Add(stickyMenu);
             tools.DropDownItems.Add(Item("&Settings...", Keys.Control | Keys.Oemcomma, delegate { ShowSettings(); }));
             tools.DropDownItems.Add(Item("&Jump to heading...", Keys.Control | Keys.J, delegate { JumpToHeadingPalette(); }));
             tools.DropDownItems.Add(Item("&Font and size...", Keys.None, delegate { ChooseFont(); }));
@@ -92,10 +93,22 @@ namespace Win7Note
                 NoteTemplate captured = template;
                 templates.DropDownItems.Add(Item(captured.Name, Keys.None, delegate { CreateFromTemplate(captured); }));
             }
+            writerZoneItem = Item("&Writer's Zone", Keys.None, delegate { ToggleWriterZone(); });
+            writerZoneItem.Checked = settings.ShowWriterZone;
+            novel.DropDownItems.Add(writerZoneItem);
             novel.DropDownItems.Add(templates);
             novel.DropDownItems.Add(new ToolStripSeparator());
             novel.DropDownItems.Add(Item("&Revision checklist (5 passes)...", Keys.None, delegate { OpenRevisionChecklist(); }));
             novel.DropDownItems.Add(Item("&Calendar & routine...", Keys.Control | Keys.Shift | Keys.C, delegate { OpenCalendar(); }));
+            novel.DropDownItems.Add(Item("&Next chapter", Keys.None, delegate { CreateNextChapter(); }));
+            novel.DropDownItems.Add(Item("&Update chapter index", Keys.None, delegate { UpdateChapterIndex(); }));
+            novel.DropDownItems.Add(Item("Novel &planner (binder & corkboard)...", Keys.None, delegate { OpenNovelPlanner(); }));
+            novel.DropDownItems.Add(Item("&Snapshot chapter...", Keys.None, delegate { OpenSnapshots(); }));
+            novel.DropDownItems.Add(Item("E&xport manuscript...", Keys.None, delegate { ExportManuscript(); }));
+            novel.DropDownItems.Add(Item("Copy for &Webnovel — body only", Keys.Control | Keys.Alt | Keys.C, delegate { CopyChapterForPosting(); }));
+            novel.DropDownItems.Add(Item("Copy chapter &title", Keys.None, delegate { CopyChapterTitle(); }));
+            novel.DropDownItems.Add(Item("&Open Webnovel author zone (Inkstone)", Keys.None, delegate { OpenWebnovelAuthorZone(); }));
+            novel.DropDownItems.Add(Item("Copy for &Patreon — early access", Keys.Control | Keys.Alt | Keys.P, delegate { CopyChapterForPatreon(); }));
             novel.DropDownItems.Add(Item("Set &word target...", Keys.None, delegate { PromptWordTarget(); }));
             novel.DropDownItems.Add(new ToolStripSeparator());
             novel.DropDownItems.Add(Item("Start / &pause sprint", Keys.None, delegate { ToggleSprint(); }));
@@ -156,6 +169,15 @@ namespace Win7Note
                 sessionDirty = true;
             });
             view.DropDownItems.Add(typewriterItem);
+            fadeItem = Item("&Fade other paragraphs (document view)", Keys.None, delegate
+            {
+                settings.FadeOtherParagraphs = !settings.FadeOtherParagraphs;
+                fadeItem.Checked = settings.FadeOtherParagraphs;
+                sessionDirty = true;
+                if (documentViewOn) RenderDocumentView();
+            });
+            fadeItem.Checked = settings.FadeOtherParagraphs;
+            view.DropDownItems.Add(fadeItem);
             alwaysOnTopItem = Item("&Always on top", Keys.None, delegate
             {
                 settings.AlwaysOnTop = !settings.AlwaysOnTop;
@@ -249,6 +271,8 @@ namespace Win7Note
             {
                 settings.FocusMode = true;
                 if (focusModeItem != null) focusModeItem.Checked = true;
+                settings.TypewriterMode = true;
+                if (typewriterItem != null) typewriterItem.Checked = true;
             }
             ApplyZenFocusMode();
             sessionDirty = true;
@@ -284,7 +308,6 @@ namespace Win7Note
                 FormBorderStyle = FormBorderStyle.Sizable;
             }
         }
-
 
         ToolStripButton AddToolbarButton(string text, string toolTip, EventHandler action)
         {
@@ -331,6 +354,7 @@ namespace Win7Note
             toolbar.Items.Add(new ToolStripSeparator());
             AddToolbarButton("Calendar", "Calendar & routine schedule (Ctrl+Shift+C)", delegate { OpenCalendar(); });
             AddToolbarButton("Document", "Document view — rendered Markdown (F9)", delegate { ToggleDocumentView(); });
+            AddToolbarButton("Writer's Zone", "Writer's Zone — sprint, word target, today's schedule and novel tools in one panel", delegate { ToggleWriterZone(); });
             toolbarZenButton = AddToolbarButton("Zen", "Zen mode — fullscreen minimal (Ctrl+Shift+Z)", delegate { ToggleZenMode(); });
             toolbar.Items.Add(new ToolStripSeparator());
             AddToolbarButton("Settings", "Settings (Ctrl+,)", delegate { ShowSettings(); });
@@ -387,6 +411,9 @@ namespace Win7Note
                 settings.ReminderSound = dialog.ReminderSoundValue;
                 settings.WordTarget = dialog.WordTargetValue;
                 settings.SprintMinutes = SprintClock.ClampMinutes(dialog.SprintMinutesValue);
+                settings.DailyWordGoal = Math.Max(0, Math.Min(100000, dialog.DailyWordGoalValue));
+                settings.ChapterWordTarget = Math.Max(0, Math.Min(100000, dialog.ChapterWordTargetValue));
+                RefreshWriterZoneActivity();
                 if (!string.IsNullOrWhiteSpace(dialog.NotesFolderValue)) settings.NotesFolder = dialog.NotesFolderValue;
                 if (dialog.SelectedFont != null)
                 {
@@ -412,8 +439,7 @@ namespace Win7Note
         static string VersionText()
         {
             var version = typeof(NoteWindow).Assembly.GetName().Version;
-            return version == null ? "2.2.0" : version.ToString();
+            return version == null ? "2.19.0" : version.ToString();
         }
-
     }
 }

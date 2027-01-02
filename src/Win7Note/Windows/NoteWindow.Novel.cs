@@ -40,6 +40,8 @@ namespace Win7Note
             sprintTimer.Tick += delegate { SprintTimerTick(); };
             settings.SprintMinutes = SprintClock.ClampMinutes(settings.SprintMinutes);
             if (settings.WordTarget < 0 || settings.WordTarget > 10000000) settings.WordTarget = 50000;
+            InitWritingActivity();
+            EnsureReleaseLogLoaded();
 
             privacyOverlay = new Panel
             {
@@ -101,12 +103,14 @@ namespace Win7Note
             if (sprintMenu == null || palette == null) return;
             sprintMenu.BackColor = palette.Panel;
             sprintMenu.ForeColor = palette.Text;
-            sprintMenu.Renderer = new ToolStripProfessionalRenderer(new NoteColorTable(palette));
+            sprintMenu.Renderer = ModernMenuRenderer.Create(palette);
+            sprintMenu.Font = ThemedMenuFont();
             StyleMenuItems(sprintMenu.Items);
         }
 
         void UpdateTargetStatus()
         {
+            TrackWritingActivity();
             if (statusTarget == null) return;
             int words = current == null ? 0 : current.WordCount;
             int target = settings == null ? 0 : settings.WordTarget;
@@ -121,6 +125,8 @@ namespace Win7Note
                 statusTarget.Text = words.ToString("N0") + " / " + target.ToString("N0") + " words · " + percent + "%";
                 statusTarget.ToolTipText = "Progress toward your " + target.ToString("N0") + "-word target. Click to change it.";
             }
+            RefreshWriterZoneTarget();
+            RefreshWriterZoneProject(false);
         }
 
         void UpdateSprintLabel()
@@ -132,6 +138,7 @@ namespace Win7Note
             else statusSprint.Text = "Sprint " + SprintClock.Format(SprintClock.ClampMinutes(settings == null ? 25 : settings.SprintMinutes) * 60);
             statusSprint.ToolTipText = "Click to start or pause. Right-click to choose 10–60 minutes.";
             if (palette != null) statusSprint.LinkColor = sprintRunning ? palette.Accent : palette.Text;
+            RefreshWriterZoneSprint();
         }
 
         bool ToggleSprint()
@@ -192,6 +199,17 @@ namespace Win7Note
             int wordsNow = current == null ? 0 : current.WordCount;
             int delta = wordsNow - sprintStartWords;
             sprintResult = "Sprint done · " + (delta >= 0 ? "+" : "") + delta.ToString("N0") + " words";
+            if (routineSessionGoalWords > 0 && routineSessionDocument != null && current == routineSessionDocument)
+            {
+                int sessionDelta = current.WordCount - routineSessionStartWords;
+                if (sessionDelta >= routineSessionGoalWords)
+                {
+                    sprintResult += " · session goal reached ✓";
+                    routineSessionCelebrated = true;
+                }
+                else
+                    sprintResult += " · " + Math.Max(0, sessionDelta).ToString("N0") + " of " + routineSessionGoalWords.ToString("N0") + " session goal";
+            }
             UpdateSprintLabel();
             ShowStatusMessage("Sprint complete (" + Math.Max(1, sprintTotalSeconds / 60) + " min) — " + (delta >= 0 ? "+" : "") + delta.ToString("N0") + " words.");
             try { SystemSounds.Asterisk.Play(); } catch { }
@@ -243,7 +261,10 @@ namespace Win7Note
                 if (fileName == null) return;
                 string path = UniquePath(directory, Path.GetFileNameWithoutExtension(fileName), ".md");
                 if (!PathSafety.IsWithin(root, path, false)) return;
-                SessionStore.WriteAtomic(path, template.Build(characterName));
+                string content = NoteTemplates.WithProjectLink(template.Build(characterName), template.Key);
+                SessionStore.WriteAtomic(path, content);
+                if (template.Key == "character-sheet" && !string.IsNullOrEmpty(characterName))
+                    LinkCharacterInStoryBible(root, characterName);
                 RefreshTree();
                 OpenFile(path);
                 ShowStatusMessage("Created " + Path.GetFileName(path));
@@ -256,9 +277,12 @@ namespace Win7Note
 
         void OpenRevisionChecklist()
         {
-            using (var dialog = new RevisionChecklistDialog(dataDirectory, palette))
+            string key = RevisionStore.KeyFor(current == null ? null : current.FilePath);
+            string docTitle = current == null ? null : Path.GetFileNameWithoutExtension(current.Title ?? "");
+            using (var dialog = new RevisionChecklistDialog(dataDirectory, key, docTitle, palette))
             {
                 dialog.ShowDialog(this);
+                RefreshWriterZoneProject(true);
                 if (!string.IsNullOrEmpty(dialog.InsertMarkdown) && editor != null)
                 {
                     editor.SelectedText = dialog.InsertMarkdown;
@@ -267,6 +291,28 @@ namespace Win7Note
             }
         }
 
+        // Registers a new character in the Story Bible's cast list (when one exists and
+        // is not currently open with unsaved changes), so the project graph stays connected.
+        void LinkCharacterInStoryBible(string root, string characterName)
+        {
+            try
+            {
+                string bible = WikiLinks.ResolveOnDisk(root, "Story Bible");
+                if (string.IsNullOrEmpty(bible) || !System.IO.File.Exists(bible)) return;
+                string bibleFull = Path.GetFullPath(bible);
+                foreach (NoteDocument doc in documents)
+                {
+                    if (doc != null && !string.IsNullOrEmpty(doc.FilePath) &&
+                        string.Equals(Path.GetFullPath(doc.FilePath), bibleFull, StringComparison.OrdinalIgnoreCase))
+                        return; // open in a tab — never fight the editor over the file
+                }
+                string text = System.IO.File.ReadAllText(bible);
+                string link = "[[" + characterName + "]]";
+                if (text.IndexOf(link, StringComparison.OrdinalIgnoreCase) >= 0) return;
+                SessionStore.WriteAtomic(bible, text.TrimEnd() + "\n- " + link + " — \n");
+            }
+            catch { }
+        }
 
         void RunBackupNow()
         {
@@ -331,7 +377,7 @@ namespace Win7Note
         {
             bool isDark = (palette != null) && palette.Dark;
             int alpha = isDark ? 150 : 130;
-            Color panelColor = (palette != null) ? palette.Panel : Color.FromArgb(250, 244, 220);
+            Color panelColor = (palette != null) ? palette.Panel : Color.FromArgb(245, 245, 245);
             Color shade = isDark ? Color.FromArgb(18, 19, 23) : panelColor;
 
             try
@@ -364,14 +410,14 @@ namespace Win7Note
                         privacySnapshot = blurred;
                         privacyOverlay.BackgroundImage = privacySnapshot;
                         privacyOverlay.BackgroundImageLayout = ImageLayout.Stretch;
-                        privacyOverlay.BackColor = isDark ? Color.FromArgb(24, 25, 29) : panelColor;
+                        privacyOverlay.BackColor = isDark ? Color.FromArgb(24, 24, 24) : panelColor;
                     }
                 }
             }
             catch
             {
                 privacyOverlay.BackgroundImage = null;
-                privacyOverlay.BackColor = isDark ? Color.FromArgb(24, 25, 29) : panelColor;
+                privacyOverlay.BackColor = isDark ? Color.FromArgb(24, 24, 24) : panelColor;
             }
         }
     }

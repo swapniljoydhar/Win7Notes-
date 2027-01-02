@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
 using System.Text.RegularExpressions;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -23,6 +23,7 @@ namespace Win7Note
         RichTextBox editor;
         Panel editorHost;
         TreeView filesTree;
+        TreeNode treeHoverNode;
         ListBox tocList;
         SplitContainer mainSplit;
         SplitContainer sideSplit;
@@ -40,6 +41,7 @@ namespace Win7Note
         TextBox tocFilterBox;
         int tocCurrentIndex = -1;
         ContextMenuStrip treeMenu;
+        Font themedMenuFont;
         Timer sessionTimer;
         Timer tocTimer;
         Timer statusTimer;
@@ -67,6 +69,8 @@ namespace Win7Note
         ToolStripMenuItem countsItem;
         ToolStripMenuItem sidebarItem;
         ToolStripMenuItem alwaysOnTopItem;
+        ToolStripMenuItem fadeItem;
+        ToolStripMenuItem stickyMenu;
         ToolStripMenuItem autoCorrectItem;
         ToolStripMenuItem startWithWindowsItem;
         ToolStripMenuItem floatingBarItem;
@@ -77,6 +81,7 @@ namespace Win7Note
         ToolStripMenuItem toolbarItem;
         ToolStripMenuItem typewriterItem;
         ToolStripMenuItem documentViewItem;
+        ToolStripMenuItem writerZoneItem;
 
         ToolStrip toolbar;
         ToolStripButton toolbarZenButton;
@@ -160,6 +165,7 @@ namespace Win7Note
             statusMessageTimer = new Timer { Interval = 4000 };
             statusMessageTimer.Tick += delegate { statusMessageTimer.Stop(); UpdateTitleAndStatus(); };
             InitRoutines();
+            InitStickies();
             Program.EmergencySave = () => SaveSessionSafely();
             UpdateTitleAndStatus();
 
@@ -171,7 +177,7 @@ namespace Win7Note
             DragDrop += delegate(object sender, DragEventArgs e)
             {
                 var dropped = e.Data.GetData(DataFormats.FileDrop) as string[];
-                if (dropped != null) OpenDroppedFiles(dropped);
+                if (dropped != null) HandleFileDrop(dropped);
             };
         }
 
@@ -185,6 +191,8 @@ namespace Win7Note
             if ((settings.FontStyle & ~31) != 0) settings.FontStyle = 0;
             if (string.IsNullOrEmpty(settings.FontFamily)) settings.FontFamily = "Georgia";
             if (settings.WordTarget < 0 || settings.WordTarget > 10000000) settings.WordTarget = 50000;
+            if (settings.DailyWordGoal < 0 || settings.DailyWordGoal > 100000) settings.DailyWordGoal = 500;
+            if (settings.ChapterWordTarget < 0 || settings.ChapterWordTarget > 100000) settings.ChapterWordTarget = 2000;
             settings.SprintMinutes = SprintClock.ClampMinutes(settings.SprintMinutes);
             if (string.IsNullOrEmpty(settings.NotesFolder))
                 settings.NotesFolder = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Win7Notes");
@@ -204,7 +212,6 @@ namespace Win7Note
                 SetBounds(settings.X, settings.Y, settings.Width, settings.Height);
             }
         }
-
 
         void PaintSplitter(SplitContainer split, PaintEventArgs e)
         {
@@ -268,11 +275,13 @@ namespace Win7Note
                 ShowNodeToolTips = true,
                 ShowLines = false,
                 Indent = 16,
-                ItemHeight = 23,
+                ItemHeight = 26,
                 BorderStyle = BorderStyle.None,
                 DrawMode = TreeViewDrawMode.OwnerDrawText
             };
             filesTree.DrawNode += DrawTreeNode;
+            filesTree.MouseMove += delegate(object sender, MouseEventArgs e) { SetTreeHoverNode(filesTree.GetNodeAt(e.Location)); };
+            filesTree.MouseLeave += delegate { SetTreeHoverNode(null); };
             filesTree.ImageList = TreeIcons.Create();
             filesTree.BeforeExpand += delegate(object sender, TreeViewCancelEventArgs e) { PopulateNode(e.Node); };
             filesTree.AfterExpand += delegate(object sender, TreeViewEventArgs e) { SetTreeNodeImage(e.Node, true); };
@@ -359,6 +368,7 @@ namespace Win7Note
             editor.TextChanged += EditorTextChanged;
             editor.SelectionChanged += delegate
             {
+                TintEditorSelection();
                 if (current != null && !loadingEditor)
                 {
                     current.SelectionStart = editor.SelectionStart;
@@ -370,6 +380,9 @@ namespace Win7Note
                 RestartTimer(statusTimer);
             };
             editor.KeyPress += EditorKeyPress;
+            editor.KeyDown += EditorKeyDown;
+            editor.MouseClick += EditorMouseClick;
+            editor.MouseMove += EditorMouseMove;
             editor.MouseWheel += delegate(object sender, MouseEventArgs e)
             {
                 if ((ModifierKeys & Keys.Control) != 0)
@@ -386,6 +399,8 @@ namespace Win7Note
             mainSplit.Panel2.Controls.Add(editorHost);
             mainSplit.Panel2.Controls.Add(findPanel);
             mainSplit.Panel2.Controls.Add(tabStrip);
+            BuildWriterZone();
+            mainSplit.Panel2.Controls.Add(writerZonePanel);
             Controls.Add(mainSplit);
             Controls.Add(status);
             Controls.Add(toolbar);
@@ -418,6 +433,7 @@ namespace Win7Note
             "Ctrl+P quick-opens any note in your notebooks by fuzzy name — type a few letters, Enter opens, a new name creates the note. The toolbar under the menu holds New / Open / Save / Quick Open / Find / Templates / Preview / Zen / Settings. View > Typewriter mode keeps the current line centred while you write.\n\n" +
             "## Outline, document view and schedule\n" +
             "The sidebar outline recognises # headings, underlined titles, and standalone Chapter/Part lines — click any entry (or press Ctrl+J) to jump there, and the entry you are writing under stays highlighted. Press F9 for a rendered document view, like a word processor, with its own clickable outline. Novel > Calendar & routine (Ctrl+Shift+C) keeps your writing appointments — set a time and how early to be reminded, and alarms ring even while Win7Note sits in the tray.\n\n" +
+            "Writer's Zone (Novel menu or toolbar) gathers your sprint timer, word target, today's schedule and the novel tools into one panel beside the editor, updating live as you write. The Writing rhythm card credits net words written each day toward a daily goal and streak, and routines can carry a session word goal and sprint length, open (or create) a linked chapter note, and offer Start writing from their alarm. For serialized webnovel work, the Writer's Zone tracks chapter words and averages, its Next chapter button continues your numbering in the folder your chapters already live in, Update chapter index builds a linked Table of Contents, and Novel > Copy for Webnovel puts a body-only rich-text chapter (HTML/RTF/plain in one clipboard, title copied separately) ready to paste into Inkstone. Tick Posted in a chapter's before-posting checklist (then save) to log the release and grow your release streak, and a routine can be set in Inkstone time (GMT+8) so its alarm rings at the matching local time. The Novel planner (Novel menu) opens your binder — parts, chapters and scenes with word counts and posting status — plus a corkboard of chapter cards; snapshots protect a chapter before risky edits and restore with an auto-snapshot safety copy; Export manuscript compiles the serial to Markdown, HTML or plain text. Patreon early-access chapters get their own Posted tick and copy button, with your patron lead (+N chapters) tracked beside the public release streak, and document view can fade every paragraph but the one you're writing. Google Calendar comes along too: export it as .ics (Settings → Import & export → Export, then unzip) and use Import .ics in the calendar to merge every event and recurrence into your local calendar — re-importing updates by event ID instead of duplicating. Draggable sticky notes (Tools → Sticky notes, Ctrl+Alt+S) pin always-on-top reminders anywhere on your desktop, attach to the current chapter, and schedule into the calendar — planner, calendar, snapshots, stickies and export all stay connected through your files. The v2.13 coat of paint brings neutral modern light & dark themes with flat blue accents — menus, tabs, the notebooks tree and stickies all follow the theme. Images belong mid-thought too: paste, drag-drop or Insert image (Ctrl+Shift+I) files the picture under attachments beside your notes, renders it in the reading view (F9), and carries it along in backups, and Ctrl+clicking any link or image reference in the editor opens it.\n\n" +
             "## Editing and privacy\n" +
             "Ctrl+F finds, Ctrl+H replaces, F7 checks spelling, F9 previews Markdown. Ctrl+Shift+H blurs the screen (or press H when the editor is not focused); press H or Esc to return.\n";
 
@@ -485,6 +501,7 @@ namespace Win7Note
             if (document.Tags == null) document.Tags = new List<string>();
             RestoreTagsForDocument(document);
             document.ParseLinks();
+            SeedActivityBaseline(document);
             documents.Add(document);
             var page = new TabPage(document.Title) { Tag = document, ToolTipText = document.FilePath };
             tabs.TabPages.Add(page);
@@ -589,6 +606,7 @@ namespace Win7Note
         {
             if (loadingEditor || current == null) return;
             InvalidateSearchMatches();
+            hoverLinkIndex = -1;
             current.Text = editor.Text;
             bool dirty;
             if (current.SavedText == null)
@@ -642,6 +660,7 @@ namespace Win7Note
                 if (answer == DialogResult.Cancel) return;
                 if (answer == DialogResult.Yes && !SaveDocument(document, false)) return;
             }
+            TrackWritingActivity(document);
             int index = documents.IndexOf(document);
             if (index < 0) return;
             NoteDocument selectedBefore = current;
@@ -674,6 +693,8 @@ namespace Win7Note
             try
             {
                 SaveEditorState();
+                foreach (NoteDocument document in documents) TrackWritingActivity(document);
+                SaveWritingActivityIfDirty();
                 var data = new SessionData();
                 foreach (NoteDocument document in documents) data.Tabs.Add(document.ToState());
                 data.ActiveIndex = Math.Max(0, tabs.SelectedIndex);
@@ -771,20 +792,43 @@ namespace Win7Note
             return base.ProcessCmdKey(ref msg, keyData);
         }
 
+        [DllImport("user32.dll")]
+        static extern bool DestroyIcon(IntPtr hIcon);
+
         static Icon CreateNoteIcon()
         {
+            // Flat accent rounded square with white note lines — matches the .ico asset.
             using (var bitmap = new Bitmap(32, 32))
             using (var graphics = Graphics.FromImage(bitmap))
             {
-                graphics.Clear(Color.FromArgb(255, 246, 188));
-                using (var pen = new Pen(Color.FromArgb(146, 94, 0), 2f))
+                graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = new GraphicsPath())
                 {
-                    graphics.DrawRectangle(pen, 2, 2, 27, 27);
-                    graphics.DrawLine(pen, 8, 10, 24, 10);
-                    graphics.DrawLine(pen, 8, 16, 24, 16);
-                    graphics.DrawLine(pen, 8, 22, 19, 22);
+                    float r = 7f;
+                    path.AddArc(1, 1, 2 * r, 2 * r, 180, 90);
+                    path.AddArc(30 - 2 * r, 1, 2 * r, 2 * r, 270, 90);
+                    path.AddArc(30 - 2 * r, 30 - 2 * r, 2 * r, 2 * r, 0, 90);
+                    path.AddArc(1, 30 - 2 * r, 2 * r, 2 * r, 90, 90);
+                    path.CloseFigure();
+                    using (var brush = new SolidBrush(Color.FromArgb(0, 95, 184)))
+                        graphics.FillPath(brush, path);
                 }
-                return Icon.FromHandle(bitmap.GetHicon());
+                using (var pen = new Pen(Color.White, 2f))
+                {
+                    pen.StartCap = LineCap.Round;
+                    pen.EndCap = LineCap.Round;
+                    graphics.DrawLine(pen, 9, 11, 23, 11);
+                    graphics.DrawLine(pen, 9, 16, 23, 16);
+                    graphics.DrawLine(pen, 9, 21, 18, 21);
+                }
+                // Clone into an owned icon and destroy the temporary handle:
+                // Icon.FromHandle does not own the HICON it was handed.
+                IntPtr handle = bitmap.GetHicon();
+                try
+                {
+                    using (var icon = Icon.FromHandle(handle)) return (Icon)icon.Clone();
+                }
+                finally { DestroyIcon(handle); }
             }
         }
 
@@ -804,21 +848,47 @@ namespace Win7Note
             sessionDirty = true;
         }
 
+        // The real disposal path (the tests go through it too): stop every timer
+        // and release the window-owned native resources that are not part of the
+        // control tree — tray icon, context menus, floating bar, sticky windows,
+        // cached document fonts, the privacy snapshot and the menu font. Left
+        // alone, each would leak handles for the life of the process (and, in
+        // the test host, accumulate across window instances).
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                Program.EmergencySave = null;
+                StopAndDisposeTimer(sessionTimer);
+                StopAndDisposeTimer(tocTimer);
+                StopAndDisposeTimer(statusTimer);
+                StopAndDisposeTimer(statusMessageTimer);
+                StopAndDisposeTimer(sprintTimer);
+                StopAndDisposeTimer(routineTimer);
+                if (activeReminder != null) { activeReminder.Close(); activeReminder = null; }
+                foreach (StickyNoteForm form in stickyForms)
+                {
+                    form.AllowClose = true;
+                    form.Close();
+                    form.Dispose();
+                }
+                stickyForms.Clear();
+                DisposeDocumentViewFonts();
+                if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); trayIcon = null; }
+                if (floatingBar != null) { floatingBar.Dispose(); floatingBar = null; }
+                if (treeMenu != null) treeMenu.Dispose();
+                if (trayMenu != null) trayMenu.Dispose();
+                if (sprintMenu != null) sprintMenu.Dispose();
+                if (privacySnapshot != null) { privacySnapshot.Dispose(); privacySnapshot = null; }
+                if (themedMenuFont != null) { themedMenuFont.Dispose(); themedMenuFont = null; }
+                exitRequested = true;
+            }
+            base.Dispose(disposing);
+        }
+
         internal void DisposeForTests()
         {
-            Program.EmergencySave = null;
-            if (sessionTimer != null) { sessionTimer.Stop(); sessionTimer.Dispose(); }
-            if (tocTimer != null) { tocTimer.Stop(); tocTimer.Dispose(); }
-            if (statusTimer != null) { statusTimer.Stop(); statusTimer.Dispose(); }
-            if (sprintTimer != null) { sprintTimer.Stop(); sprintTimer.Dispose(); }
-            if (routineTimer != null) { routineTimer.Stop(); routineTimer.Dispose(); routineTimer = null; }
-            if (activeReminder != null) { activeReminder.Close(); activeReminder = null; }
-            DisposeDocumentViewFonts();
-            if (trayIcon != null) { trayIcon.Visible = false; trayIcon.Dispose(); trayIcon = null; }
-            if (floatingBar != null) { floatingBar.Dispose(); floatingBar = null; }
-            if (privacySnapshot != null) { privacySnapshot.Dispose(); privacySnapshot = null; }
-            exitRequested = true;
-            base.Dispose(true);
+            Dispose(true);
         }
     }
 }

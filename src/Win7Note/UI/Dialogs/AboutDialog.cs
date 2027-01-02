@@ -10,6 +10,7 @@ namespace Win7Note
     public sealed class AboutDialog : Form
     {
         readonly NotePalette palette;
+        readonly PictureBox iconBox;
 
         public AboutDialog(string version, NotePalette palette)
         {
@@ -26,7 +27,7 @@ namespace Win7Note
             ForeColor = this.palette.Text;
             Font = new Font("Segoe UI", 9f);
 
-            var iconBox = new PictureBox
+            iconBox = new PictureBox
             {
                 Location = new Point(22, 20),
                 Size = new Size(64, 64),
@@ -47,7 +48,7 @@ namespace Win7Note
 
             var versionLabel = new Label
             {
-                Text = "Version " + (string.IsNullOrWhiteSpace(version) ? "2.2.0" : version),
+                Text = "Version " + (string.IsNullOrWhiteSpace(version) ? "2.19.0" : version),
                 Font = new Font("Segoe UI", 10f, FontStyle.Bold),
                 ForeColor = this.palette.Accent,
                 AutoSize = true,
@@ -104,9 +105,9 @@ namespace Win7Note
                 WrapContents = false,
                 BackColor = this.palette.Panel
             };
-            var closeButton = MakeButton("Close", this.palette, true);
+            var closeButton = UIHelpers.MakeDialogButton("Close", this.palette, true, true);
             closeButton.Click += delegate { DialogResult = DialogResult.OK; Close(); };
-            var shortcutsButton = MakeButton("Keyboard shortcuts", this.palette, false);
+            var shortcutsButton = UIHelpers.MakeDialogButton("Keyboard shortcuts", this.palette, false, true);
             shortcutsButton.Click += delegate
             {
                 using (var dialog = new ShortcutsDialog(this.palette)) dialog.ShowDialog(this);
@@ -119,24 +120,12 @@ namespace Win7Note
             CancelButton = closeButton;
         }
 
-        static Button MakeButton(string text, NotePalette p, bool primary)
+        protected override void Dispose(bool disposing)
         {
-            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30, AutoSize = true, Padding = new Padding(10, 0, 10, 0) };
-            button.FlatAppearance.BorderColor = p.Border;
-            button.FlatAppearance.MouseOverBackColor = p.Hover;
-            button.FlatAppearance.MouseDownBackColor = p.Selected;
-            if (primary)
-            {
-                button.BackColor = p.Accent;
-                button.ForeColor = p.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
-                button.FlatAppearance.BorderColor = p.Accent;
-            }
-            else
-            {
-                button.BackColor = p.Panel;
-                button.ForeColor = p.Text;
-            }
-            return button;
+            // PictureBox does not own its Image; free the generated icon bitmap
+            // instead of leaking one per About dialog.
+            if (disposing && iconBox != null && iconBox.Image != null) iconBox.Image.Dispose();
+            base.Dispose(disposing);
         }
 
         static Bitmap DrawNoteIcon(int size)
@@ -146,8 +135,8 @@ namespace Win7Note
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;
                 float s = size / 256f;
-                var cream = new SolidBrush(Color.FromArgb(255, 246, 188));
-                var brown = new Pen(Color.FromArgb(146, 94, 0), 8f * s);
+                var cream = new SolidBrush(Color.FromArgb(250, 250, 250));
+                var brown = new Pen(Color.FromArgb(112, 112, 112), 8f * s);
                 var rect = new RectangleF(18 * s, 14 * s, 220 * s, 228 * s);
                 float r = 22 * s;
                 using (var path = new GraphicsPath())
@@ -160,7 +149,7 @@ namespace Win7Note
                     g.FillPath(cream, path);
                     g.DrawPath(brown, path);
                 }
-                using (var linePen = new Pen(Color.FromArgb(146, 94, 0), 13f * s))
+                using (var linePen = new Pen(Color.FromArgb(0, 95, 184), 13f * s))
                 {
                     linePen.StartCap = LineCap.Round;
                     linePen.EndCap = LineCap.Round;

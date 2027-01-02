@@ -79,6 +79,11 @@ namespace Win7Note
                         return;
                     }
                 }
+                if (new FileInfo(path).Length > 32 * 1024 * 1024)
+                {
+                    MessageBox.Show(this, "That file is larger than 32 MB \u2014 too big to open as a note safely.", "Open", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    return;
+                }
                 string text = File.ReadAllText(path);
                 var document = new NoteDocument
                 {
@@ -143,6 +148,8 @@ namespace Win7Note
                 document.SavedText = document.Text ?? "";
                 document.Dirty = false;
                 document.LastSavedUtc = DateTime.Now;
+                zoneStatsAt = DateTime.MinValue;
+                zoneProjectCacheAt = DateTime.MinValue;
                 UpdateTabTitle(document);
                 if (IsUnderNotesRoot(path)) RefreshTree();
                 sessionDirty = true;
@@ -321,7 +328,7 @@ namespace Win7Note
                             string.Equals(dirName, ".git", StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(dirName, ".svn", StringComparison.OrdinalIgnoreCase) ||
                             string.Equals(dirName, ".vs", StringComparison.OrdinalIgnoreCase) ||
-                            string.Equals(dirName, ".idea", StringComparison.OrdinalIgnoreCase)) continue;
+                            string.Equals(dirName, ".idea", StringComparison.OrdinalIgnoreCase) || string.Equals(dirName, ".snapshots", StringComparison.OrdinalIgnoreCase)) continue;
                         node.Nodes.Add(CreateDirectoryNode(directory, false));
                     }
                     catch { }

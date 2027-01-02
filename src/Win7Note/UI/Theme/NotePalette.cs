@@ -19,39 +19,57 @@ namespace Win7Note
         public Color AccentSoft;
         public Color Fault;
 
-        // One warm neutral ramp (cream paper and warm stone in light; warm ink in dark)
-        // with a single amber accent. Nothing else carries hue.
+        // Modern neutral ramp (Windows 11 / Fluent family): greys carry the surfaces,
+        // a white editor in light mode, and one blue accent does all the talking.
+        // No gradients anywhere — depth comes from 1px borders and surface steps.
         public static NotePalette Create(bool dark)
         {
             return dark ? new NotePalette
             {
                 Dark = true,
-                Window = Color.FromArgb(25, 24, 23),
-                Panel = Color.FromArgb(33, 31, 28),
-                Editor = Color.FromArgb(40, 37, 33),
-                Text = Color.FromArgb(236, 231, 220),
-                Muted = Color.FromArgb(163, 155, 139),
-                Accent = Color.FromArgb(224, 165, 78),
-                Border = Color.FromArgb(59, 54, 47),
-                Hover = Color.FromArgb(48, 44, 39),
-                Selected = Color.FromArgb(66, 56, 42),
-                AccentSoft = Color.FromArgb(74, 62, 38),
-                Fault = Color.FromArgb(224, 138, 117)
+                Window = Color.FromArgb(24, 24, 24),
+                Panel = Color.FromArgb(37, 37, 37),
+                Editor = Color.FromArgb(30, 30, 30),
+                Text = Color.FromArgb(232, 232, 232),
+                Muted = Color.FromArgb(158, 158, 158),
+                Accent = Color.FromArgb(77, 163, 255),
+                Border = Color.FromArgb(58, 58, 58),
+                Hover = Color.FromArgb(46, 46, 46),
+                Selected = Color.FromArgb(38, 79, 120),
+                AccentSoft = Color.FromArgb(27, 50, 77),
+                Fault = Color.FromArgb(240, 110, 100)
             } : new NotePalette
             {
                 Dark = false,
-                Window = Color.FromArgb(232, 227, 215),
-                Panel = Color.FromArgb(242, 238, 228),
-                Editor = Color.FromArgb(252, 250, 244),
-                Text = Color.FromArgb(43, 39, 35),
-                Muted = Color.FromArgb(110, 102, 90),
-                Accent = Color.FromArgb(154, 90, 16),
-                Border = Color.FromArgb(214, 206, 189),
-                Hover = Color.FromArgb(234, 228, 213),
-                Selected = Color.FromArgb(237, 225, 198),
-                AccentSoft = Color.FromArgb(242, 229, 190),
-                Fault = Color.FromArgb(179, 64, 46)
+                Window = Color.FromArgb(238, 238, 238),
+                Panel = Color.FromArgb(247, 247, 247),
+                Editor = Color.FromArgb(255, 255, 255),
+                Text = Color.FromArgb(31, 31, 31),
+                Muted = Color.FromArgb(110, 110, 110),
+                Accent = Color.FromArgb(0, 95, 184),
+                Border = Color.FromArgb(224, 224, 224),
+                Hover = Color.FromArgb(234, 234, 234),
+                Selected = Color.FromArgb(214, 230, 245),
+                AccentSoft = Color.FromArgb(219, 232, 245),
+                Fault = Color.FromArgb(200, 38, 38)
             };
+        }
+
+        // Colour of text drawn on an Accent fill (near-black on the bright dark-mode
+        // accent, white on the light-mode one). One definition for every primary button.
+        public Color AccentForeground
+        {
+            get { return Dark ? Color.FromArgb(24, 24, 24) : Color.White; }
+        }
+
+        public void StyleAccentButton(Button button)
+        {
+            button.BackColor = Accent;
+            button.ForeColor = AccentForeground;
+            button.FlatStyle = FlatStyle.Flat;
+            button.FlatAppearance.BorderColor = Accent;
+            button.FlatAppearance.MouseOverBackColor = ControlPaint.Dark(Accent, 0.07f);
+            button.FlatAppearance.MouseDownBackColor = ControlPaint.Dark(Accent, 0.14f);
         }
 
         public void StyleControls(Control root)
@@ -69,12 +87,20 @@ namespace Win7Note
                 else if (control is Button)
                 {
                     var button = (Button)control;
-                    button.BackColor = Panel;
-                    button.ForeColor = Text;
                     button.FlatStyle = FlatStyle.Flat;
-                    button.FlatAppearance.BorderColor = Border;
-                    button.FlatAppearance.MouseOverBackColor = Hover;
-                    button.FlatAppearance.MouseDownBackColor = Selected;
+                    if (button.DialogResult == DialogResult.OK)
+                    {
+                        // Primary action: solid accent fill, shading darker on hover/press.
+                        StyleAccentButton(button);
+                    }
+                    else
+                    {
+                        button.BackColor = Panel;
+                        button.ForeColor = Text;
+                        button.FlatAppearance.BorderColor = Border;
+                        button.FlatAppearance.MouseOverBackColor = Hover;
+                        button.FlatAppearance.MouseDownBackColor = Selected;
+                    }
                 }
                 else if (control is CheckBox)
                 {

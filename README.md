@@ -20,6 +20,23 @@ A lightweight, native Windows desktop app for novelists: a Win 7-style frameless
 - Clickable document outline — #, underlined and Chapter/Part headings, Ctrl+J fuzzy heading jump
 - Rendered document view (F9) that syncs with the editor caret
 - Calendar & routine scheduler with alarms (even from the tray) and a next-session status readout
+- Writer's Zone panel — sprint timer, word target, today's agenda and novel tools together, live while you write
+- Interlinked novel tools: templates link to the Story Bible (new characters auto-register in its cast list), revision checklists are per-manuscript, routines can open a linked note, and backups include routines + checklists
+- Writing rhythm: net words written per day, a daily goal + streak and a last-7-days chart in the Writer's Zone
+- Routine sessions: a routine carries a word goal and sprint length, its alarm offers **Start writing** (opens/creates the linked chapter note, starts the sprint, tracks the goal)
+- Webnovel release kit: Writer's Zone manuscript stats (chapter count/words/average/latest), a **Next chapter** button that continues your numbering in the right folder with a hook + posting checklist page, a generated linked **Table of Contents** index, and one-click **Copy for Webnovel** (Ctrl+Alt+C): a body-only rich-text clipboard (HTML for Inkstone + RTF + plain fallback, title heading excluded) plus a separate **Copy chapter title** and an Inkstone author-zone shortcut
+- Release streak: tick **Posted** in a chapter's before-posting checklist (then save) to auto-log the release day and grow your release streak in the Writer's Zone
+- Inkstone-time routines: set a routine's start in GMT+8 and its alarm rings at the matching local time (12:00 Inkstone = 10:00 in Dhaka) everywhere — calendar, zone, status bar and alarm popup
+- Google Calendar import: Calendar → **Import .ics…** merges an exported `.ics` (Google Calendar → Settings → Import & export → Export) into your local calendar — all-day/timed events, timezones (UTC + named zones like Asia/Dhaka), daily/weekly/monthly recurrences (bounded series expand occurrence-by-occurrence) and VALARM reminders; re-importing updates by event UID instead of duplicating, and your local ticks/goals/links are preserved; VTIMEZONE-defined zones, duplicate SEQUENCE handling, “this and following” split series and BYSETPOS monthly rules (last weekday of the month) are handled too — Google Meet links land in the notes
+- Desktop sticky notes (Tools → Sticky notes / Ctrl+Alt+S / tray / floating bar): frameless always-on-top Win7-widget notes you drag anywhere and resize; position persists across restarts, they stay up when the app hides to the tray, can attach to the current note, open it, turn into calendar reminders, or go ghost-transparent
+- Everything connected: the Novel planner can snapshot or schedule a writing session for any chapter, stickies link into notes and the calendar, and sticky-notes.json rides along in backups
+- Modern look: neutral Windows 11-style light & dark themes (flat surfaces, one blue accent, rounded menu/tree hover states, VS Code-style tabs, accent-filled primary buttons, soft editor selection tint) plus a matching flat blue app icon
+- Leak-proofing pass: floating bar tooltip/timer, About-dialog icon bitmap, main-window timers/tray/menus/stickies, a shared-font disposal hazard in menus, the app-icon HICON handle and the spellcheck COM factory all release their native resources deterministically
+- Images mid-writing: paste (Ctrl+V), drag-drop or Edit → Insert image… (Ctrl+Shift+I) files the picture into an `attachments` folder beside your notes and drops a Markdown reference at the cursor; the F9 reading view renders it inline (double-click opens the file), HTML export emits a real <img>, and webnovel/Patreon pastes carry the alt text; Ctrl+click a link/image reference in the editor to open it (executable file types and non-web link schemes are refused)
+- Novel planner (Novel menu): Scrivener-style binder (volumes → chapters → scenes with word counts, posting status and synopses) plus a corkboard of chapter cards — double-click to jump to a chapter or scene
+- Chapter snapshots: point-in-time copies under `.snapshots\`, restored with an auto-snapshot safety copy; Export manuscript compiles the whole book to Markdown, HTML or plain text
+- Patreon early access done properly: chapter template tick + Ctrl+Alt+P rich copy, patron-lead tracking ("patrons +N") in the Writer's Zone, and a "Patreon early chapter" calendar preset
+- FocusWriter Zen: entering Zen turns on typewriter mode; document view can fade every paragraph except the one being written (View menu)
 
 **3. Interactive TOC & Hybrid Organization**
 - Real nested `.md`/`.txt` folders on disk (Notebooks tree)
@@ -96,12 +113,12 @@ Win7Note.sln                  solution (app + self-tests)
 Directory.Build.props         version + assembly identity (single source of truth)
 build.ps1 / build.cmd         canonical build: compile, test, stage dist\
 src\Win7Note\                 the app (SDK-style net472 WinForms)
-  Core\                       word count, tags, path safety, wiki links, TOC, safe Markdown, backup
+  Core\                       word count, tags, path safety, wiki links, TOC, safe Markdown, ICS import, image attachments, backup
   Models\                     settings, session, documents, revision checklist model
-  Services\                   atomic session store, spellcheck COM adapter, startup registrar
+  Services\                   JSON stores (session/routines/stickies/...), spellcheck COM adapter, startup registrar
   Templates\                  novel beat-sheet / character / story-bible templates
   UI\                         palette, tab strip, floating bar, dialogs, controls
-  Windows\                    NoteWindow partials: shell, menus, tray, files, editing, novel tools
+  Windows\                    NoteWindow partials: shell, menus, tray, files, editing, images, novel tools
   Assets\                     icon + application manifest (embedded by the SDK build)
 tests\Win7Note.SelfTests\     self-test exe (session recovery, path safety, XSS, TOC, stress fixture)
 packaging\Install-Win7Note.ps1  per-user / all-users installer + uninstaller
@@ -111,7 +128,7 @@ tools\CreateIcon.ps1          regenerates Assets\Win7Note.ico
 
 ## Tests
 
-The self-test project exercises session recovery, atomic writes, path safety, wiki-link resolution, tag parsing, the safe-Markdown XSS battery, templates, backups, and a stress fixture (20 tabs / 120k+ words / 140 TOC jumps) with timing bounds asserted in code — the test log prints measured numbers for your machine. Run it directly:
+The self-test project exercises session recovery, atomic writes, path safety, wiki-link resolution, tag parsing, the safe-Markdown XSS battery, templates, themes, image attachments, backups, and a stress fixture (20 tabs / 120k+ words / 140 TOC jumps) with timing bounds asserted in code — the test log prints measured numbers for your machine. Run it directly:
 
 ```powershell
 .\tests\Win7Note.SelfTests\bin\Release\net472\Win7Note.SelfTests.exe selftest.log

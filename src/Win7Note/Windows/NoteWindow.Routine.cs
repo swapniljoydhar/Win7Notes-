@@ -22,21 +22,32 @@ namespace Win7Note
             routineTimer = new Timer { Interval = 15000 };
             routineTimer.Tick += delegate { CheckRoutineAlarms(); };
             routineTimer.Start();
+            RefreshWriterZoneAgenda();
         }
 
         void PersistRoutines()
         {
             try { RoutineStore.Save(dataDirectory, routines); } catch { }
             nextStatusCacheAt = DateTime.MinValue;
+            RefreshWriterZoneAgenda();
         }
 
         void OpenCalendar()
         {
             if (!Visible) ShowMainWindow();
-            using (var dialog = new CalendarDialog(routines, palette, PersistRoutines))
+            RoutineItem sessionToStart = null;
+            DateTime sessionOccurrence = DateTime.MinValue;
+            using (var dialog = new CalendarDialog(routines, palette, PersistRoutines, PathSafety.NormalizeRoot(settings.NotesFolder)))
+            {
                 dialog.ShowDialog(this);
+                sessionToStart = dialog.SessionToStart;
+                sessionOccurrence = dialog.SessionOccurrence;
+            }
+            RefreshWriterZoneAgenda();
             nextStatusCacheAt = DateTime.MinValue;
             UpdateStatus();
+            if (sessionToStart != null)
+                StartRoutineSession(sessionToStart, sessionOccurrence, sessionToStart.GoalWords > 0 || sessionToStart.SprintMinutes > 0);
         }
 
         void CheckRoutineAlarms()
@@ -78,6 +89,10 @@ namespace Win7Note
                 {
                     item.MarkDone(occurrence, true);
                     PersistRoutines();
+                }
+                else if (action == "start" && occurrence != DateTime.MinValue)
+                {
+                    StartRoutineSession(item, occurrence, true);
                 }
                 else if (action == "snooze")
                 {

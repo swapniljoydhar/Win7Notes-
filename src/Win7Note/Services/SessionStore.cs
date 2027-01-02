@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
-using System.Text.RegularExpressions;
-using System.Web.Script.Serialization;
 
 namespace Win7Note
 {
@@ -37,9 +35,7 @@ namespace Win7Note
 
         static SessionData ReadSession(string path)
         {
-            var serializer = new JavaScriptSerializer();
-            serializer.MaxJsonLength = int.MaxValue;
-            var data = serializer.Deserialize<SessionData>(File.ReadAllText(path));
+            var data = JsonFileStore.CreateSerializer().Deserialize<SessionData>(File.ReadAllText(path));
             if (data == null) return null;
             if (data.Tabs == null) data.Tabs = new List<TabState>();
             if (data.Settings == null) data.Settings = new AppSettings();
@@ -48,9 +44,7 @@ namespace Win7Note
 
         public static void Save(string dataDirectory, SessionData data)
         {
-            var serializer = new JavaScriptSerializer();
-            serializer.MaxJsonLength = int.MaxValue;
-            WriteAtomic(SessionPath(dataDirectory), serializer.Serialize(data));
+            JsonFileStore.SaveAtomic(SessionPath(dataDirectory), data);
         }
 
         // Durable atomic save: write + flush a unique temp file in the same folder, then swap it in.

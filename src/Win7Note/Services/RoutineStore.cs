@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Web.Script.Serialization;
 
 namespace Win7Note
 {
@@ -17,9 +16,7 @@ namespace Win7Note
 
         public static List<RoutineItem> Load(string dataDirectory)
         {
-            string path = PathFor(dataDirectory);
-            List<RoutineItem> loaded = TryRead(path);
-            if (loaded == null) loaded = TryRead(path + ".bak");
+            List<RoutineItem> loaded = JsonFileStore.LoadWithBackup<List<RoutineItem>>(PathFor(dataDirectory));
             if (loaded == null) return new List<RoutineItem>();
             loaded.RemoveAll(delegate(RoutineItem item) { return item == null; });
             foreach (RoutineItem item in loaded)
@@ -30,26 +27,14 @@ namespace Win7Note
                 if (item.Title == null) item.Title = "";
                 if (item.Notes == null) item.Notes = "";
                 if (item.Kind == null) item.Kind = "weekly";
+                if (item.ExternalId == null) item.ExternalId = "";
             }
             return loaded;
         }
 
-        static List<RoutineItem> TryRead(string path)
-        {
-            try
-            {
-                if (!File.Exists(path)) return null;
-                var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-                return serializer.Deserialize<List<RoutineItem>>(File.ReadAllText(path));
-            }
-            catch { return null; }
-        }
-
         public static void Save(string dataDirectory, List<RoutineItem> items)
         {
-            Directory.CreateDirectory(dataDirectory);
-            var serializer = new JavaScriptSerializer { MaxJsonLength = int.MaxValue };
-            SessionStore.WriteAtomic(PathFor(dataDirectory), serializer.Serialize(items ?? new List<RoutineItem>()));
+            JsonFileStore.SaveAtomic(PathFor(dataDirectory), items ?? new List<RoutineItem>());
         }
     }
 }

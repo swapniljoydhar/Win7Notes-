@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Pipes;
 using System.Runtime.InteropServices;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using System.Threading;
 using System.Windows.Forms;
@@ -114,6 +116,48 @@ namespace Win7Note
             }
         }
 
+        internal const int MaxPipeLineLength = 4096;
+        internal const int MaxPipePathsPerConnection = 100;
+
+        // A file path is never 4 KB, and a second instance never sends hundreds:
+        // past either limit the connection is dropped instead of letting a local
+        // process stream an endless "line" (unbounded ReadLine = slow OOM) or
+        // flood the UI thread with BeginInvoke requests.
+        internal static string ReadLimitedLine(TextReader reader)
+        {
+            var sb = new StringBuilder();
+            bool readAny = false;
+            int c;
+            while ((c = reader.Read()) >= 0)
+            {
+                readAny = true;
+                if (c == '\n') break;
+                if (c == '\r') continue;
+                sb.Append((char)c);
+                if (sb.Length > MaxPipeLineLength) return null;
+            }
+            return readAny ? sb.ToString() : null;
+        }
+
+        // Only this user (plus SYSTEM) may hand files to the resident instance:
+        // the default pipe ACL would let any other local account open files in
+        // your editor or flood it. Null result = caller falls back to defaults.
+        internal static PipeSecurity CreatePipeSecurity()
+        {
+            try
+            {
+                WindowsIdentity identity = WindowsIdentity.GetCurrent();
+                if (identity == null || identity.User == null) return null;
+                var security = new PipeSecurity();
+                security.SetOwner(identity.User);
+                security.AddAccessRule(new PipeAccessRule(identity.User, PipeAccessRights.FullControl, AccessControlType.Allow));
+                var system = new SecurityIdentifier(WellKnownSidType.LocalSystemSid, null);
+                security.AddAccessRule(new PipeAccessRule(system, PipeAccessRights.FullControl, AccessControlType.Allow));
+                return security;
+            }
+            catch { return null; }
+        }
+
         static void SendFilesToResident(List<string> files)
         {
             try
@@ -139,13 +183,17 @@ namespace Win7Note
             {
                 try
                 {
-                    using (var server = new NamedPipeServerStream(OpenFilesPipeName, PipeDirection.In, 1))
+                    PipeSecurity security = CreatePipeSecurity();
+                    using (var server = security != null
+                        ? new NamedPipeServerStream(OpenFilesPipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.None, 4096, 4096, security)
+                        : new NamedPipeServerStream(OpenFilesPipeName, PipeDirection.In, 1))
                     {
                         server.WaitForConnection();
                         using (var reader = new StreamReader(server, new UTF8Encoding(false)))
                         {
                             string line;
-                            while ((line = reader.ReadLine()) != null)
+                            int pathCount = 0;
+                            while ((line = ReadLimitedLine(reader)) != null && pathCount++ < MaxPipePathsPerConnection)
                             {
                                 string path = line.Trim();
                                 if (path.Length == 0) continue;
@@ -160,7 +208,13 @@ namespace Win7Note
                         }
                     }
                 }
-                catch { return; }
+                catch
+                {
+                    // A broken connection must not kill the pipe server for good:
+                    // keep serving later launches until the window itself is gone.
+                    if (window.IsDisposed) return;
+                    Thread.Sleep(100);
+                }
             }
         }
     }

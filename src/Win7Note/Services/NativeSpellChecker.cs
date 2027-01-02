@@ -25,6 +25,13 @@ namespace Win7Note
             get
             {
                 if (checker != null) return checker;
+                if (factory != null)
+                {
+                    // A previous attempt failed after creating the factory; release
+                    // it instead of orphaning the COM object by overwriting it.
+                    try { Marshal.FinalReleaseComObject(factory); } catch { }
+                    factory = null;
+                }
                 Type type = Type.GetTypeFromCLSID(new Guid("7AB36653-1796-484B-BDFA-E74F1DB7C1DC"));
                 factory = (ISpellCheckerFactory)Activator.CreateInstance(type);
                 string language = CultureInfo.CurrentUICulture.Name;

@@ -21,10 +21,26 @@ namespace Win7Note
         // Minutes before the start to ring; -1 = no reminder, 0 = at the start time.
         public int ReminderLeadMinutes { get; set; }
         public bool Enabled { get; set; }
+        // Note this routine opens (full path, or relative to the notebooks folder with '/').
+        public string LinkedFile { get; set; }
+        // Create the linked note (with a starter page) when a session starts and it is missing.
+        public bool EnsureLinkedNote { get; set; }
+        // Words to write during this routine's session in its note; 0 = no goal.
+        public int GoalWords { get; set; }
+        // Sprint length for this routine's sessions; 0 = use the global sprint setting.
+        public int SprintMinutes { get; set; }
+        // Treat the start time as Inkstone/Webnovel time (fixed GMT+8); alarms
+        // then ring at the matching local time.
+        public bool UseInkstoneTime { get; set; }
         // yyyy-MM-dd dates on which this routine was marked done.
         public List<string> DoneDates { get; set; }
         // Alarm keys already fired (persisted so a restart does not re-ring the same alarm).
         public List<string> FiredKeys { get; set; }
+        // Source event identity for .ics imports (Google Calendar UID, plus
+        // "|yyyyMMddTHHmmss" for expanded occurrences and "|R..." for
+        // recurrence exceptions). Empty for routines created locally.
+        // Re-importing the same .ics updates these instead of duplicating.
+        public string ExternalId { get; set; }
 
         public RoutineItem()
         {
@@ -37,8 +53,14 @@ namespace Win7Note
             Minutes = 9 * 60;
             ReminderLeadMinutes = 15;
             Enabled = true;
+            LinkedFile = "";
+            EnsureLinkedNote = false;
+            GoalWords = 0;
+            SprintMinutes = 0;
+            UseInkstoneTime = false;
             DoneDates = new List<string>();
             FiredKeys = new List<string>();
+            ExternalId = "";
         }
 
         public bool IsAllDay { get { return Minutes < 0; } }
@@ -74,8 +96,14 @@ namespace Win7Note
                 Minutes = Minutes,
                 ReminderLeadMinutes = ReminderLeadMinutes,
                 Enabled = Enabled,
+                LinkedFile = LinkedFile ?? "",
+                EnsureLinkedNote = EnsureLinkedNote,
+                GoalWords = GoalWords,
+                SprintMinutes = SprintMinutes,
+                UseInkstoneTime = UseInkstoneTime,
                 DoneDates = DoneDates == null ? new List<string>() : new List<string>(DoneDates),
-                FiredKeys = FiredKeys == null ? new List<string>() : new List<string>(FiredKeys)
+                FiredKeys = FiredKeys == null ? new List<string>() : new List<string>(FiredKeys),
+                ExternalId = ExternalId ?? ""
             };
         }
     }

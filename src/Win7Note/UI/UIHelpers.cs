@@ -24,5 +24,28 @@ namespace Win7Note
             frame.Click += delegate { box.Focus(); };
             return frame;
         }
+
+        // The standard dialog button every dialog used to hand-roll: flat, 30px tall,
+        // neutral by default, solid accent when primary. autoSize dialogs (About,
+        // Calendar, Reminder) size to their caption with 10px side padding.
+        public static Button MakeDialogButton(string text, NotePalette palette, bool primary, bool autoSize = false)
+        {
+            var button = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30 };
+            if (autoSize)
+            {
+                button.AutoSize = true;
+                button.Padding = new Padding(10, 0, 10, 0);
+            }
+            button.FlatAppearance.BorderColor = palette.Border;
+            button.FlatAppearance.MouseOverBackColor = palette.Hover;
+            button.FlatAppearance.MouseDownBackColor = palette.Selected;
+            if (primary) palette.StyleAccentButton(button);
+            else
+            {
+                button.BackColor = palette.Panel;
+                button.ForeColor = palette.Text;
+            }
+            return button;
+        }
     }
 }

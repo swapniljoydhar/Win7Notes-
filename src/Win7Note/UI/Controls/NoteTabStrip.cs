@@ -81,17 +81,21 @@ namespace Win7Note
                 bool selected = documents[i] == Owner.CurrentDocument;
                 bool pinned = Owner.IsDocumentPinned(documents[i]);
                 bool hovered = i == hoverIndex;
-                Color fill = selected ? palette.Editor : (hovered ? palette.Hover : palette.Panel);
-                using (var brush = new SolidBrush(fill)) g.FillRectangle(brush, bounds);
+                // Flat tabs: the active tab merges into the editor surface (covering the
+                // strip hairline) under a 2px accent top border; inactive tabs stay
+                // transparent until hovered, when a soft rounded fill appears.
                 if (selected)
                 {
+                    using (var brush = new SolidBrush(palette.Editor))
+                        g.FillRectangle(brush, new Rectangle(bounds.X, bounds.Y, bounds.Width, Height - bounds.Y));
                     using (var pen = new Pen(palette.Accent, 2f))
-                        g.DrawLine(pen, bounds.Left + 1, bounds.Top + 1, bounds.Right - 2, bounds.Top + 1);
-                    using (var pen = new Pen(palette.Border, 1f))
-                    {
-                        g.DrawLine(pen, bounds.Left, bounds.Top + 2, bounds.Left, bounds.Bottom);
-                        g.DrawLine(pen, bounds.Right - 1, bounds.Top + 2, bounds.Right - 1, bounds.Bottom);
-                    }
+                        g.DrawLine(pen, bounds.Left, bounds.Top + 1, bounds.Right - 1, bounds.Top + 1);
+                }
+                else if (hovered)
+                {
+                    using (var brush = new SolidBrush(palette.Hover))
+                    using (var path = RoundedRectangle(new Rectangle(bounds.Left + 2, bounds.Top + 1, bounds.Width - 4, bounds.Height - 2), 6))
+                        g.FillPath(brush, path);
                 }
                 else
                 {

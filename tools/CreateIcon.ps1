@@ -1,8 +1,10 @@
 <#
 .SYNOPSIS
     Regenerates src\Win7Note\Assets\Win7Note.ico (multi-size PNG ICO:
-    256/128/64/48/32/24/20/16) from the cream sticky-note design.
+    256/128/64/48/32/24/20/16) from the current flat design: Fluent-blue
+    rounded square with three white note lines on transparency.
     Run from anywhere; the output path is relative to this script.
+    (Matches the runtime icon drawn by NoteWindow.CreateNoteIcon.)
 #>
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName System.Drawing
@@ -15,34 +17,23 @@ function New-IconBitmap([int]$size) {
     $g = [System.Drawing.Graphics]::FromImage($bmp)
     $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
     $s = $size / 256.0
-    $cream = [System.Drawing.Color]::FromArgb(255, 246, 188)
-    $brown = [System.Drawing.Color]::FromArgb(146, 94, 0)
-    $fold  = [System.Drawing.Color]::FromArgb(227, 207, 143)
 
-    $rect = New-Object System.Drawing.RectangleF (14*$s), (12*$s), (228*$s), (232*$s)
+    $blue = [System.Drawing.Color]::FromArgb(0, 95, 184)
+    $rect = New-Object System.Drawing.RectangleF (6*$s), (6*$s), (244*$s), (244*$s)
     $path = New-Object System.Drawing.Drawing2D.GraphicsPath
-    $r = 20*$s
+    $r = 52*$s
     $path.AddArc($rect.X, $rect.Y, 2*$r, 2*$r, 180, 90)
     $path.AddArc($rect.Right - 2*$r, $rect.Y, 2*$r, 2*$r, 270, 90)
     $path.AddArc($rect.Right - 2*$r, $rect.Bottom - 2*$r, 2*$r, 2*$r, 0, 90)
     $path.AddArc($rect.X, $rect.Bottom - 2*$r, 2*$r, 2*$r, 90, 90)
     $path.CloseFigure()
+    $g.FillPath((New-Object System.Drawing.SolidBrush $blue), $path)
 
-    $g.FillPath((New-Object System.Drawing.SolidBrush $cream), $path)
-    # Folded bottom-right corner shading.
-    $corner = [System.Drawing.PointF[]]@(
-        (New-Object System.Drawing.PointF (198*$s) (244*$s)),
-        (New-Object System.Drawing.PointF (242*$s) (200*$s)),
-        (New-Object System.Drawing.PointF (242*$s) (244*$s)))
-    $g.FillPolygon((New-Object System.Drawing.SolidBrush $fold), $corner)
-    $pen = New-Object System.Drawing.Pen $brown, (7*$s)
-    $g.DrawPath($pen, $path)
-    $g.DrawLine($pen, (New-Object System.Drawing.PointF (198*$s) (244*$s)), (New-Object System.Drawing.PointF (242*$s) (200*$s)))
-    # Text lines.
-    $linePen = New-Object System.Drawing.Pen $brown, (13*$s)
+    # Note lines.
+    $linePen = New-Object System.Drawing.Pen ([System.Drawing.Color]::White), (26*$s)
     $linePen.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
     $linePen.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
-    foreach ($spec in @(@(44, 71, 212), @(44, 115, 184), @(44, 159, 150))) {
+    foreach ($spec in @(@(56, 92, 200), @(56, 128, 200), @(56, 164, 152))) {
         $g.DrawLine($linePen,
             (New-Object System.Drawing.PointF ($spec[0]*$s) ($spec[1]*$s)),
             (New-Object System.Drawing.PointF ($spec[2]*$s) ($spec[1]*$s)))

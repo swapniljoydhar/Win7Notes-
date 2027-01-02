@@ -2,9 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
-using System.Runtime.InteropServices;
-using System.Text;
-using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -16,6 +13,7 @@ namespace Win7Note
             trayMenu = new ContextMenuStrip();
             trayMenu.Items.Add(Item("&Open Win7Note", Keys.None, delegate { ShowMainWindow(); }));
             trayMenu.Items.Add(Item("&New scratchpad", Keys.None, delegate { ShowNewScratch(); }));
+            trayMenu.Items.Add(Item("New &sticky note", Keys.None, delegate { NewStickyNote(); }));
             trayMenu.Items.Add(new ToolStripSeparator());
             startWithWindowsItem = Item("Start with &Windows", Keys.None, delegate { ToggleStartWithWindows(); });
             startWithWindowsItem.Checked = StartupRegistrar.IsEnabled();
@@ -47,7 +45,6 @@ namespace Win7Note
                 if (enabled) StartupRegistrar.Enable(Application.ExecutablePath, dataDirectory);
                 else if (!StartupRegistrar.Disable()) throw new IOException("Windows refused to remove the startup entry.");
                 if (startWithWindowsItem != null) startWithWindowsItem.Checked = enabled;
-                settings.StartupDecided = true;
                 sessionDirty = true;
             }
             catch (Exception ex)
@@ -96,6 +93,7 @@ namespace Win7Note
             floatingBar.MenuRequested = delegate { trayMenu.Show(Cursor.Position); };
             floatingBar.HideBarClicked = delegate { HideBarToTray(); };
             floatingBar.ThemeToggleClicked = delegate { SetTheme(UseDarkTheme() ? "Light" : "Dark"); };
+            floatingBar.StickyClicked = delegate { NewStickyNote(); };
             floatingBar.PositionCommitted = delegate
             {
                 settings.BarX = floatingBar.Left;

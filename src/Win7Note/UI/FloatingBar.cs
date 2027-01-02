@@ -17,6 +17,7 @@ namespace Win7Note
         public Action MenuRequested;
         public Action HideBarClicked;
         public Action ThemeToggleClicked;
+        public Action StickyClicked;
         public Action TopMostToggleClicked;
         public Action PositionCommitted;
 
@@ -34,6 +35,7 @@ namespace Win7Note
         BarIconButton themeButton;
         BarIconButton menuButton;
         BarIconButton searchButton;
+        BarIconButton stickyButton;
         BarIconButton closeButton;
         BarGrip grip;
         NotePalette palette;
@@ -63,7 +65,7 @@ namespace Win7Note
             grip.MouseDown += BarMouseDown;
             tips.SetToolTip(grip, "Drag to move");
 
-            caption = new BarCaption(palette) { Bounds = new Rectangle(S(26), 0, S(150), S(44)), Cursor = Cursors.Hand };
+            caption = new BarCaption(palette) { Bounds = new Rectangle(S(26), 0, S(116), S(44)), Cursor = Cursors.Hand };
             tips.SetToolTip(caption, "Show or hide the window — drag to move the bar");
             Point stateDown = Point.Empty;
             caption.MouseDown += delegate(object sender, MouseEventArgs e) { stateDown = e.Location; };
@@ -92,13 +94,14 @@ namespace Win7Note
             pinButton = MakeButton(BarIcon.Pin, "Always on top: on (click to unpin)", delegate { if (TopMostToggleClicked != null) TopMostToggleClicked(); });
             themeButton = MakeButton(BarIcon.Theme, "Switch light / dark theme", delegate { if (ThemeToggleClicked != null) ThemeToggleClicked(); });
             searchButton = MakeButton(BarIcon.Search, "Quick open note (Ctrl+P)", delegate { if (QuickOpenClicked != null) QuickOpenClicked(); });
+            stickyButton = MakeButton(BarIcon.Sticky, "New sticky note — pin it to your desktop", delegate { if (StickyClicked != null) StickyClicked(); });
             menuButton = MakeButton(BarIcon.Menu, "Menu (right-click the bar works too)", delegate { if (MenuRequested != null) MenuRequested(); });
             closeButton = MakeButton(BarIcon.Close, "Send bar to the system tray", delegate { if (HideBarClicked != null) HideBarClicked(); });
 
-            BarIconButton[] buttons = { newButton, pinButton, themeButton, searchButton, menuButton, closeButton };
+            BarIconButton[] buttons = { newButton, pinButton, themeButton, searchButton, stickyButton, menuButton, closeButton };
             for (int i = 0; i < buttons.Length; i++)
             {
-                buttons[i].Bounds = new Rectangle(S(180) + i * S(34), buttonY, buttonSize, buttonSize);
+                buttons[i].Bounds = new Rectangle(S(146) + i * S(34), buttonY, buttonSize, buttonSize);
                 Controls.Add(buttons[i]);
             }
             Controls.Add(caption);
@@ -116,8 +119,21 @@ namespace Win7Note
                 if (Visible) { positionSave.Stop(); positionSave.Start(); }
             };
 
-            using (GraphicsPath region = RoundedPath(new Rectangle(0, 0, Width, Height), S(10)))
+            using (GraphicsPath region = RoundedPath(new Rectangle(0, 0, Width, Height), S(12)))
                 Region = new Region(region);
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+            {
+                // These field components are not in a components container, so the
+                // base form dispose would never release the timer's native handle
+                // or the tooltip window — and the bar is created/disposed per toggle.
+                if (positionSave != null) positionSave.Dispose();
+                tips.Dispose();
+            }
+            base.Dispose(disposing);
         }
 
         protected override CreateParams CreateParams
@@ -135,8 +151,9 @@ namespace Win7Note
         protected override void OnPaintBackground(PaintEventArgs e)
         {
             if (palette == null) { base.OnPaintBackground(e); return; }
-            Rectangle bounds = new Rectangle(0, 0, ClientSize.Width, ClientSize.Height + 1);
-            using (var brush = new LinearGradientBrush(bounds, Lighten(palette.Panel, 12), palette.Panel, LinearGradientMode.Vertical))
+            // Flat panel fill — the old vertical Aero gradient is gone; the 1px
+            // border drawn in OnPaint is the only separation from the desktop.
+            using (var brush = new SolidBrush(palette.Panel))
                 e.Graphics.FillRectangle(brush, ClientRectangle);
         }
 
@@ -145,20 +162,9 @@ namespace Win7Note
             if (palette == null) { base.OnPaint(e); return; }
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (GraphicsPath path = RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), S(10)))
+            using (GraphicsPath path = RoundedPath(new Rectangle(0, 0, Width - 1, Height - 1), S(12)))
             using (var pen = new Pen(palette.Border, 1f))
                 g.DrawPath(pen, path);
-            // Inner top highlight: single hairline.
-            using (var pen = new Pen(Color.FromArgb(60, 255, 255, 255), 1f))
-                g.DrawLine(pen, S(11), 1, Width - S(12), 1);
-        }
-
-        static Color Lighten(Color c, int amount)
-        {
-            int r = Math.Min(255, c.R + amount);
-            int g = Math.Min(255, c.G + amount);
-            int b = Math.Min(255, c.B + amount);
-            return Color.FromArgb(r, g, b);
         }
 
         protected override void OnVisibleChanged(EventArgs e)

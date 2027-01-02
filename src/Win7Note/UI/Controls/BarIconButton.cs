@@ -1,7 +1,6 @@
 using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -47,13 +46,12 @@ namespace Win7Note
             g.PixelOffsetMode = PixelOffsetMode.HighQuality;
             float s = Width / 32f;
             g.ScaleTransform(s, s);
-            Color ink = palette.Dark ? Color.FromArgb(236, 231, 220) : Color.FromArgb(60, 48, 20);
-            Color inkMuted = palette.Dark ? Color.FromArgb(163, 155, 139) : Color.FromArgb(128, 104, 48);
-            Color hoverFill = palette.Dark ? Color.FromArgb(60, 55, 45) : Color.FromArgb(250, 230, 140);
-            Color pressFill = palette.Dark ? Color.FromArgb(75, 68, 55) : Color.FromArgb(244, 214, 106);
+            Color ink = palette.Text;
+            Color hoverFill = palette.Hover;
+            Color pressFill = palette.Selected;
             if (hover || pressed)
             {
-                using (GraphicsPath path = FloatingBar.RoundedPath(new Rectangle(0, 0, 31, 31), 6))
+                using (GraphicsPath path = FloatingBar.RoundedPath(new Rectangle(0, 0, 31, 31), 8))
                 using (var brush = new SolidBrush(pressed ? pressFill : hoverFill))
                     g.FillPath(brush, path);
             }
@@ -98,6 +96,12 @@ namespace Win7Note
                     case BarIcon.Search:
                         g.DrawEllipse(pen, 9, 9, 13, 13);
                         g.DrawLine(pen, 19, 19, 24, 24);
+                        break;
+                    case BarIcon.Sticky:
+                        g.DrawRectangle(pen, 10, 8, 12, 15);
+                        g.DrawLine(pen, 13.5f, 13, 18.5f, 13);
+                        g.DrawLine(pen, 13.5f, 17, 18.5f, 17);
+                        g.DrawLine(pen, 18, 23, 22, 19);
                         break;
                     case BarIcon.Close:
                         g.DrawLine(pen, 10, 10, 22, 22);

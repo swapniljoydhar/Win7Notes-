@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 
 namespace Win7Note
 {
@@ -40,13 +41,16 @@ namespace Win7Note
 
         static DateTime StartOf(RoutineItem item, DateTime date)
         {
-            int minutes = item.IsAllDay ? AllDayMinutes : item.Minutes;
-            return date.Date.AddMinutes(Math.Max(0, minutes));
+            // Clamp to a sane time-of-day: a corrupt/hand-edited item must not be
+            // able to push AddMinutes past DateTime.MaxValue and throw.
+            int minutes = Math.Max(0, Math.Min(1439, item.IsAllDay ? AllDayMinutes : item.Minutes));
+            DateTime day = date.Date;
+            return day > DateTime.MaxValue.AddMinutes(-minutes) ? DateTime.MaxValue : day.AddMinutes(minutes);
         }
 
-        public static bool OccursOn(RoutineItem item, DateTime date)
+        static bool RawOccurs(RoutineItem item, DateTime date)
         {
-            if (item == null || !item.Enabled) return false;
+            if (item == null) return false;
             if (item.Kind == "once")
             {
                 DateTime? once = OnceDate(item);
@@ -55,6 +59,34 @@ namespace Win7Note
             if (item.Kind == "daily") return true;
             if (item.Kind == "weekly") return (item.DaysMask & MaskFor(date.DayOfWeek)) != 0;
             return false;
+        }
+
+        // Converts a wall-clock occurrence to the local DateTime it happens at.
+        // Inkstone-time routines store their start as a GMT+8 wall clock, so
+        // 12:00 there rings at the matching local time here.
+        public static DateTime ToLocalOccurrence(RoutineItem item, DateTime occurrenceWall)
+        {
+            if (item == null || !item.UseInkstoneTime) return occurrenceWall;
+            return InkstoneToLocal(occurrenceWall);
+        }
+
+        public static DateTime InkstoneToLocal(DateTime inkstoneWall)
+        {
+            DateTime utc = DateTime.SpecifyKind(inkstoneWall, DateTimeKind.Unspecified).AddHours(-8);
+            DateTime local = TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(utc, DateTimeKind.Utc), TimeZoneInfo.Local);
+            return DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
+        }
+
+        public static string OccurrenceTimeLabel(RoutineItem item, DateTime localOccurrence)
+        {
+            if (item == null || item.IsAllDay) return "All day";
+            return localOccurrence.ToString("HH:mm");
+        }
+
+        public static bool OccursOn(RoutineItem item, DateTime date)
+        {
+            if (item == null || !item.Enabled) return false;
+            return OccurrencesBetween(item, date, date).Count > 0;
         }
 
         // Enabled-agnostic occurrence test used for calendar bolding of disabled items.
@@ -72,19 +104,71 @@ namespace Win7Note
         {
             var result = new List<DateTime>();
             if (item == null) return result;
-            DateTime day = fromDate.Date;
-            DateTime last = toDate.Date;
-            while (day <= last)
+            // Clamp absurd ranges (corrupt items, far-future queries): materialize
+            // at most ~10 years of days, and never walk past DateTime bounds.
+            DateTime from = fromDate.Date;
+            DateTime to = toDate.Date;
+            if (to < from) return result;
+            DateTime maxTo = from > DateTime.MaxValue.AddDays(-3661) ? DateTime.MaxValue.Date : from.AddDays(3660);
+            if (to > maxTo) to = maxTo;
+            if (!item.UseInkstoneTime)
             {
-                if (OccursOn(item, day)) result.Add(StartOf(item, day));
-                day = day.AddDays(1);
+                DateTime day = from;
+                while (true)
+                {
+                    if (RawOccurs(item, day)) result.Add(StartOf(item, day));
+                    if (day >= to) break;
+                    day = day.AddDays(1);
+                }
+                return result;
             }
+            // Inkstone-time: walk GMT+8 dates around the local range and keep
+            // the occurrences whose converted local time falls inside it.
+            DateTime inkDay = from > DateTime.MinValue.AddDays(2) ? from.AddDays(-2) : from;
+            DateTime inkLast = to < DateTime.MaxValue.AddDays(-2) ? to.AddDays(2) : to;
+            if (inkLast < inkDay) inkLast = inkDay;
+            while (true)
+            {
+                if (RawOccurs(item, inkDay))
+                {
+                    DateTime local = ToLocalOccurrence(item, StartOf(item, inkDay));
+                    if (local.Date >= from && local.Date <= to) result.Add(local);
+                }
+                if (inkDay >= inkLast) break;
+                inkDay = inkDay.AddDays(1);
+            }
+            result.Sort();
             return result;
         }
 
         public static DateTime? NextOccurrence(RoutineItem item, DateTime from)
         {
             if (item == null) return null;
+            if (item.UseInkstoneTime)
+            {
+                if (item.Kind == "once")
+                {
+                    DateTime? once = OnceDate(item);
+                    if (!once.HasValue) return null;
+                    DateTime localOnce = ToLocalOccurrence(item, StartOf(item, once.Value));
+                    return localOnce >= from ? localOnce : (DateTime?)null;
+                }
+                DateTime best = DateTime.MaxValue;
+                bool found = false;
+                DateTime inkStart = from.Date.AddDays(-2);
+                for (int i = 0; i < 374; i++)
+                {
+                    DateTime day = inkStart.AddDays(i);
+                    if (!RawOccurs(item, day)) continue;
+                    DateTime local = ToLocalOccurrence(item, StartOf(item, day));
+                    if (local >= from && local < best)
+                    {
+                        best = local;
+                        found = true;
+                    }
+                }
+                return found ? best : (DateTime?)null;
+            }
             if (item.Kind == "once")
             {
                 DateTime? once = OnceDate(item);
@@ -150,16 +234,13 @@ namespace Win7Note
         public static string DueAlarmKey(RoutineItem item, DateTime now)
         {
             if (item == null || !item.Enabled || !item.HasReminder) return null;
-            for (int offset = -1; offset <= 1; offset++)
+            foreach (DateTime start in OccurrencesBetween(item, now.Date.AddDays(-2), now.Date.AddDays(2)))
             {
-                DateTime day = now.Date.AddDays(offset);
-                if (!OccursOn(item, day)) continue;
-                DateTime start = StartOf(item, day);
                 DateTime? fire = FireTime(item, start);
                 if (!fire.HasValue) continue;
                 if (now < fire.Value) continue;
                 if (now > start.AddMinutes(15)) continue;
-                if (item.IsDone(day)) continue;
+                if (item.IsDone(start.Date)) continue;
                 string key = AlarmKey(item, start);
                 if (item.FiredKeys != null && item.FiredKeys.Contains(key)) continue;
                 return key;
@@ -192,6 +273,81 @@ namespace Win7Note
         {
             int minutes = when.Hour * 60 + when.Minute;
             return (minutes / 60).ToString("D2") + ":" + (minutes % 60).ToString("D2");
+        }
+
+        // Stores a linked note relative to the notebooks folder when possible, so
+        // routines keep working if the whole folder is moved to another machine.
+        public static string RelativeLinkedPath(string notesRoot, string fullPath)
+        {
+            if (string.IsNullOrEmpty(fullPath)) return "";
+            string root = PathSafety.NormalizeRoot(notesRoot);
+            string full = PathSafety.NormalizeRoot(fullPath);
+            if (root.Length == 0 || full.Length == 0) return fullPath;
+            string prefix = root + System.IO.Path.DirectorySeparatorChar;
+            if (full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
+                return full.Substring(prefix.Length).Replace(System.IO.Path.DirectorySeparatorChar, '/');
+            return fullPath;
+        }
+
+        public static string ResolveLinkedPath(string notesRoot, string linkedFile)
+        {
+            if (string.IsNullOrEmpty(linkedFile)) return "";
+            if (System.IO.Path.IsPathRooted(linkedFile)) return linkedFile;
+            string root = PathSafety.NormalizeRoot(notesRoot);
+            if (root.Length == 0) return linkedFile;
+            return System.IO.Path.Combine(root, linkedFile.Replace('/', System.IO.Path.DirectorySeparatorChar));
+        }
+
+        // A routine can be "started" (from its alarm, the calendar or the zone)
+        // when it opens a note and/or carries a word goal or sprint override.
+        public static bool CanStartSession(RoutineItem item)
+        {
+            return item != null && (item.GoalWords > 0 || item.SprintMinutes > 0 || !string.IsNullOrWhiteSpace(item.LinkedFile));
+        }
+
+        public static int GoalPercent(int goalWords, int wordsWritten)
+        {
+            if (goalWords <= 0 || wordsWritten <= 0) return 0;
+            return Math.Min(100, (int)Math.Round(100.0 * wordsWritten / goalWords));
+        }
+
+        // One-line summary of a routine's alarm/goal/sprint/linked note, used in
+        // the calendar agenda, the reminder popup and the Writer's Zone.
+        public static string DetailLabel(RoutineItem item)
+        {
+            return DetailLabel(item, true);
+        }
+
+        public static string DetailLabel(RoutineItem item, bool includeAlarm)
+        {
+            if (item == null) return "";
+            var parts = new List<string>();
+            if (includeAlarm && item.HasReminder) parts.Add("Alarm: " + LeadLabel(item.ReminderLeadMinutes).ToLowerInvariant());
+            if (item.UseInkstoneTime) parts.Add(item.IsAllDay ? "Inkstone time (GMT+8)" : "Inkstone time " + TimeLabel(item));
+            if (item.GoalWords > 0) parts.Add(item.GoalWords.ToString("N0") + "-word goal");
+            if (item.SprintMinutes > 0) parts.Add(item.SprintMinutes + "-min sprint");
+            if (!string.IsNullOrWhiteSpace(item.LinkedFile))
+            {
+                string fileName = Path.GetFileName(item.LinkedFile.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar));
+                if (fileName.Length > 0)
+                    parts.Add("Opens " + fileName + (item.EnsureLinkedNote ? " (creates if missing)" : ""));
+            }
+            return string.Join(" · ", parts.ToArray());
+        }
+
+        // Starter page for a linked note a routine creates on its first session.
+        public static string LinkedNoteStarter(RoutineItem item, string linkedPath, DateTime occurrence)
+        {
+            string normalized = (linkedPath ?? "").Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
+            string title = Path.GetFileNameWithoutExtension(normalized);
+            if (string.IsNullOrWhiteSpace(title)) title = "Chapter";
+            string goalLine = item != null && item.GoalWords > 0 ? "Session goal: " + item.GoalWords.ToString("N0") + " words\n" : "";
+            string sprintLine = item != null && item.SprintMinutes > 0 ? "Sprint: " + item.SprintMinutes + "-minute session\n" : "";
+            return "# " + title + "\n\n"
+                + "Project: [[Story Bible]]\n\n"
+                + "Started from routine: " + (item == null ? "" : (item.Title ?? "")) + " — " + occurrence.ToString("dddd, MMMM d, yyyy") + "\n"
+                + goalLine + sprintLine
+                + "\n## Session notes\n\n";
         }
 
         public static string TimeLabel(RoutineItem item)

@@ -3,9 +3,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
 using System.IO;
-using System.Text;
-using System.Text.RegularExpressions;
-using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -13,6 +10,7 @@ namespace Win7Note
     public sealed class RevisionChecklistDialog : Form
     {
         readonly string dataDirectory;
+        readonly string documentKey;
         readonly RevisionChecklist checklist;
         readonly NotePalette palette;
         readonly List<CheckBox> checks = new List<CheckBox>();
@@ -20,33 +18,14 @@ namespace Win7Note
         readonly Label progress;
         public string InsertMarkdown;
 
-        static Button MakeButton(string text, NotePalette p, bool primary = false)
-        {
-            var btn = new Button { Text = text, FlatStyle = FlatStyle.Flat, Height = 30 };
-            btn.FlatAppearance.BorderColor = p.Border;
-            btn.FlatAppearance.MouseOverBackColor = p.Hover;
-            btn.FlatAppearance.MouseDownBackColor = p.Selected;
-            if (primary)
-            {
-                btn.BackColor = p.Accent;
-                btn.ForeColor = p.Dark ? Color.FromArgb(25, 24, 23) : Color.FromArgb(252, 250, 244);
-                btn.FlatAppearance.BorderColor = p.Accent;
-            }
-            else
-            {
-                btn.BackColor = p.Panel;
-                btn.ForeColor = p.Text;
-            }
-            return btn;
-        }
-
-        public RevisionChecklistDialog(string dataDirectory, NotePalette palette)
+        public RevisionChecklistDialog(string dataDirectory, string documentKey, string documentTitle, NotePalette palette)
         {
             this.dataDirectory = dataDirectory;
+            this.documentKey = documentKey ?? "";
             this.palette = palette ?? NotePalette.Create(false);
-            checklist = RevisionStore.Load(dataDirectory);
+            checklist = RevisionStore.LoadFor(dataDirectory, this.documentKey);
 
-            Text = "Five-pass revision checklist";
+            Text = string.IsNullOrWhiteSpace(documentTitle) ? "Five-pass revision checklist" : "Revision checklist — " + documentTitle;
             StartPosition = FormStartPosition.CenterParent;
             FormBorderStyle = FormBorderStyle.Sizable;
             ShowInTaskbar = false;
@@ -59,14 +38,14 @@ namespace Win7Note
             // Header
             var header = new Panel { Dock = DockStyle.Top, Height = 72, Padding = new Padding(18, 14, 18, 6), BackColor = this.palette.Panel };
             var title = new Label { Text = "Five-pass revision checklist", Font = new Font("Georgia", 16f), ForeColor = this.palette.Text, AutoSize = true, Location = new Point(16, 10) };
-            var subtitle = new Label { Text = "Big picture to final proofread. Notes save automatically, one pass at a time.", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 42) };
+            var subtitle = new Label { Text = (string.IsNullOrWhiteSpace(documentTitle) ? "Big picture to final proofread. Notes save automatically, one pass at a time." : "For " + documentTitle + " — big picture to final proofread. Progress is saved per manuscript."), ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 42) };
             header.Controls.Add(title);
             header.Controls.Add(subtitle);
 
             // Footer with primary/secondary button distinction
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 58, Padding = new Padding(16, 10, 16, 10), BackColor = this.palette.Panel };
             progress = new Label { AutoSize = true, ForeColor = this.palette.Muted, Location = new Point(18, 18) };
-            var insert = MakeButton("Insert into note", this.palette, true);
+            var insert = UIHelpers.MakeDialogButton("Insert into note", this.palette, true);
             insert.Size = new Size(126, 30);
             insert.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             insert.Location = new Point(footer.Width - 142, 12);
@@ -77,7 +56,7 @@ namespace Win7Note
                 DialogResult = DialogResult.OK;
                 Close();
             };
-            var close = MakeButton("Save & close", this.palette, false);
+            var close = UIHelpers.MakeDialogButton("Save & close", this.palette, false);
             close.Size = new Size(116, 30);
             close.Anchor = AnchorStyles.Top | AnchorStyles.Right;
             close.Location = new Point(footer.Width - 266, 12);
@@ -133,7 +112,7 @@ namespace Win7Note
 
         void SaveQuietly()
         {
-            try { RevisionStore.Save(dataDirectory, checklist); }
+            try { RevisionStore.SaveFor(dataDirectory, documentKey, checklist); }
             catch { }
         }
     }

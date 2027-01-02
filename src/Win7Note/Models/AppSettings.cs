@@ -1,9 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Text;
-using System.Text.RegularExpressions;
-using System.Web.Script.Serialization;
 
 namespace Win7Note
 {
@@ -27,7 +24,6 @@ namespace Win7Note
         public bool ShowBar { get; set; }
         public int BarX { get; set; }
         public int BarY { get; set; }
-        public bool StartupDecided { get; set; }
         public bool AlwaysOnTop { get; set; }
         public bool IsMaximized { get; set; }
         public int SplitterDistanceMain { get; set; }
@@ -46,6 +42,10 @@ namespace Win7Note
         public bool TypewriterMode { get; set; }
         public bool RemindersEnabled { get; set; }
         public bool ReminderSound { get; set; }
+        public bool ShowWriterZone { get; set; }
+        public int DailyWordGoal { get; set; }
+        public int ChapterWordTarget { get; set; }
+        public bool FadeOtherParagraphs { get; set; }
 
         public AppSettings()
         {
@@ -67,7 +67,6 @@ namespace Win7Note
             ShowBar = true;
             BarX = -1;
             BarY = -1;
-            StartupDecided = false;
             AlwaysOnTop = false;
             IsMaximized = false;
             SplitterDistanceMain = 250;
@@ -86,6 +85,10 @@ namespace Win7Note
             TypewriterMode = false;
             RemindersEnabled = true;
             ReminderSound = true;
+            ShowWriterZone = false;
+            DailyWordGoal = 500;
+            ChapterWordTarget = 2000;
+            FadeOtherParagraphs = false;
         }
     }
 }
