@@ -52,12 +52,19 @@ namespace Win7Note
                     // (e.g. double-clicking a .md file while Win7Note is already running),
                     // then ask it to show itself.
                     if (files.Count > 0) SendFilesToResident(files);
-                    try
+                    // The resident creates the activation event a moment after the
+                    // mutex, so retry briefly instead of losing the request on a
+                    // slow start (the pipe send above already polls for 2 s).
+                    for (int attempt = 0; attempt < 10; attempt++)
                     {
-                        using (var activation = EventWaitHandle.OpenExisting(ActivateEventName))
-                            activation.Set();
+                        try
+                        {
+                            using (var activation = EventWaitHandle.OpenExisting(ActivateEventName))
+                                activation.Set();
+                            break;
+                        }
+                        catch { Thread.Sleep(200); }
                     }
-                    catch { }
                     return;
                 }
                 Application.EnableVisualStyles();
@@ -81,6 +88,7 @@ namespace Win7Note
                 EventWaitHandle activationEvent = null;
                 RegisteredWaitHandle activationWait = null;
                 NoteWindow window = null;
+                OpenFilesPipeServer pipeServer = null;
                 try
                 {
                     activationEvent = new EventWaitHandle(false, EventResetMode.AutoReset, ActivateEventName);
@@ -95,10 +103,8 @@ namespace Win7Note
                             }
                             catch { }
                         }, null, Timeout.Infinite, false);
-                    var pipeThread = new Thread(new ThreadStart(delegate { ServeOpenFilesPipe(window); }));
-                    pipeThread.IsBackground = true;
-                    pipeThread.Name = "Win7Note-OpenFilesPipe";
-                    pipeThread.Start();
+                    pipeServer = new OpenFilesPipeServer(window);
+                    pipeServer.Start();
                     Application.Run(window);
                 }
                 catch (Exception ex)
@@ -108,6 +114,10 @@ namespace Win7Note
                 }
                 finally
                 {
+                    // Stop the pipe server before the window goes away: no connection
+                    // is accepted against a disposing window and the pipe name is
+                    // released instead of lingering until process exit.
+                    if (pipeServer != null) pipeServer.Stop();
                     if (activationWait != null) activationWait.Unregister(activationEvent);
                     if (activationEvent != null) activationEvent.Dispose();
                     if (window != null) window.Dispose();
@@ -123,20 +133,30 @@ namespace Win7Note
         // past either limit the connection is dropped instead of letting a local
         // process stream an endless "line" (unbounded ReadLine = slow OOM) or
         // flood the UI thread with BeginInvoke requests.
+        //
+        // An overlong line is skipped to its newline and serving continues —
+        // one junk line must not discard the legitimate files that follow it.
+        // Null means true end-of-stream.
         internal static string ReadLimitedLine(TextReader reader)
         {
-            var sb = new StringBuilder();
-            bool readAny = false;
-            int c;
-            while ((c = reader.Read()) >= 0)
+            while (true)
             {
-                readAny = true;
-                if (c == '\n') break;
-                if (c == '\r') continue;
-                sb.Append((char)c);
-                if (sb.Length > MaxPipeLineLength) return null;
+                var sb = new StringBuilder();
+                bool readAny = false;
+                bool overflow = false;
+                int c;
+                while ((c = reader.Read()) >= 0)
+                {
+                    readAny = true;
+                    if (c == '\n') break;
+                    if (c == '\r') continue;
+                    if (sb.Length >= MaxPipeLineLength) { overflow = true; continue; }
+                    sb.Append((char)c);
+                }
+                if (!readAny) return null;
+                if (!overflow) return sb.ToString();
+                // overflow: line dropped, read the next one
             }
-            return readAny ? sb.ToString() : null;
         }
 
         // Only this user (plus SYSTEM) may hand files to the resident instance:
@@ -175,25 +195,66 @@ namespace Win7Note
             catch { }
         }
 
-        // Runs for the life of the resident instance: each connection carries one file path
-        // per line from a later launch, and each path is opened on the UI thread.
-        static void ServeOpenFilesPipe(NoteWindow window)
+        // Serves the second-instance file handoff for the life of the resident
+        // instance: each connection carries one file path per line from a later
+        // launch, and each path is opened on the UI thread. Stop() unblocks the
+        // waiting accept (by disposing the pending server stream) and joins the
+        // thread, so teardown never leaves the pipe name bound or a connection
+        // being accepted against a disposing window.
+        sealed class OpenFilesPipeServer
         {
-            while (true)
+            readonly NoteWindow window;
+            readonly Thread thread;
+            readonly object gate = new object();
+            volatile bool stopping;
+            NamedPipeServerStream current;
+
+            public OpenFilesPipeServer(NoteWindow window)
             {
-                try
+                this.window = window;
+                thread = new Thread(Serve);
+                thread.IsBackground = true;
+                thread.Name = "Win7Note-OpenFilesPipe";
+            }
+
+            public void Start() { thread.Start(); }
+
+            public void Stop()
+            {
+                stopping = true;
+                lock (gate)
                 {
-                    PipeSecurity security = CreatePipeSecurity();
-                    using (var server = security != null
-                        ? new NamedPipeServerStream(OpenFilesPipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.None, 4096, 4096, security)
-                        : new NamedPipeServerStream(OpenFilesPipeName, PipeDirection.In, 1))
+                    if (current != null)
                     {
+                        try { current.Dispose(); } catch { }
+                        current = null;
+                    }
+                }
+                try { thread.Join(1000); } catch { }
+            }
+
+            void Serve()
+            {
+                while (!stopping)
+                {
+                    NamedPipeServerStream server = null;
+                    try
+                    {
+                        PipeSecurity security = CreatePipeSecurity();
+                        server = security != null
+                            ? new NamedPipeServerStream(OpenFilesPipeName, PipeDirection.In, 1, PipeTransmissionMode.Byte, PipeOptions.None, 4096, 4096, security)
+                            : new NamedPipeServerStream(OpenFilesPipeName, PipeDirection.In, 1);
+                        lock (gate)
+                        {
+                            if (stopping) { server = null; break; }
+                            current = server;
+                        }
                         server.WaitForConnection();
                         using (var reader = new StreamReader(server, new UTF8Encoding(false)))
                         {
                             string line;
                             int pathCount = 0;
-                            while ((line = ReadLimitedLine(reader)) != null && pathCount++ < MaxPipePathsPerConnection)
+                            while (!stopping && (line = ReadLimitedLine(reader)) != null && pathCount++ < MaxPipePathsPerConnection)
                             {
                                 string path = line.Trim();
                                 if (path.Length == 0) continue;
@@ -207,13 +268,19 @@ namespace Win7Note
                             }
                         }
                     }
-                }
-                catch
-                {
-                    // A broken connection must not kill the pipe server for good:
-                    // keep serving later launches until the window itself is gone.
-                    if (window.IsDisposed) return;
-                    Thread.Sleep(100);
+                    catch
+                    {
+                        // A broken or disposed connection must not kill the pipe
+                        // server for good: keep serving later launches until
+                        // Stop() is called or the window itself is gone.
+                        if (stopping || window.IsDisposed) return;
+                        Thread.Sleep(100);
+                    }
+                    finally
+                    {
+                        lock (gate) { current = null; }
+                        if (server != null) { try { server.Dispose(); } catch { } }
+                    }
                 }
             }
         }

@@ -1590,11 +1590,12 @@ namespace Win7Note
             Assert(!ImageAttachments.IsWithinPixelLimit(0, 100), "zero width refused");
             Assert(!ImageAttachments.IsWithinPixelLimit(-5, 100), "negative refused");
 
-            // --- Pipe reader: overlong lines dropped, normal lines intact ---
+            // --- Pipe reader: overlong lines skipped, following lines still delivered ---
             using (var sr = new StringReader("short.md\n" + new string('x', 5000) + "\nnever.md\n"))
             {
                 Assert(Program.ReadLimitedLine(sr) == "short.md", "pipe line 1 must pass");
-                Assert(Program.ReadLimitedLine(sr) == null, "overlong pipe line must be dropped");
+                Assert(Program.ReadLimitedLine(sr) == "never.md", "one junk line must not discard the files after it");
+                Assert(Program.ReadLimitedLine(sr) == null, "EOF after the skipped line");
             }
             Assert(Program.ReadLimitedLine(new StringReader("")) == null, "pipe EOF must be null");
             Assert(Program.ReadLimitedLine(new StringReader("only.md")) == "only.md", "unterminated last pipe line ok");
