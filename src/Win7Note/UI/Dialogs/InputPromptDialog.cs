@@ -30,7 +30,7 @@ namespace Win7Note
                 var frame = UIHelpers.FrameInput(box, p, new Padding(6, 5, 4, 4));
                 frame.Bounds = new Rectangle(16, 56, 388, 28);
 
-                var ok = UIHelpers.MakeDialogButton("OK", p, false);
+                var ok = UIHelpers.MakeDialogButton("OK", p, true);
                 ok.DialogResult = DialogResult.OK;
                 ok.Bounds = new Rectangle(242, 108, 78, 30);
                 var cancel = UIHelpers.MakeDialogButton("Cancel", p, false);
@@ -38,6 +38,11 @@ namespace Win7Note
                 cancel.Bounds = new Rectangle(326, 108, 78, 30);
 
                 form.Controls.AddRange(new Control[] { label, frame, ok, cancel });
+                form.HandleCreated += delegate
+                {
+                    UIHelpers.ApplyTitleBarTheme(form, p);
+                    UIHelpers.ApplyScrollbarTheme(form, p);
+                };
                 form.AcceptButton = ok;
                 form.CancelButton = cancel;
                 form.Shown += delegate { box.Focus(); box.SelectAll(); };

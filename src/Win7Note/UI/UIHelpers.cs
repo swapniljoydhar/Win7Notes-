@@ -1,5 +1,6 @@
 using System;
 using System.Drawing;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -68,6 +69,60 @@ namespace Win7Note
 
         [DllImport("dwmapi.dll")]
         static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        [DllImport("uxtheme.dll", CharSet = CharSet.Unicode)]
+        static extern int SetWindowTheme(IntPtr hwnd, string subAppName, string subIdList);
+
+        sealed class ScrollThemeState
+        {
+            public bool Dark;
+        }
+
+        // Per-control binding so controls added after the initial call inherit
+        // the current scrollbar mode, and so light mode can undo a live dark switch.
+        static readonly ConditionalWeakTable<Control, ScrollThemeState> ScrollStates = new ConditionalWeakTable<Control, ScrollThemeState>();
+
+        // Native scrollbars on ListBox, TreeView, RichTextBox and AutoScroll panels
+        // ignore BackColor and stay bright in dark mode. Applying the Explorer dark
+        // visual style to every control handle (and to handles created later) gives
+        // them dark scrollbars; passing the light palette restores the standard look
+        // after a live theme switch.
+        public static void ApplyScrollbarTheme(Control root, NotePalette palette)
+        {
+            if (root == null || palette == null) return;
+            ApplyScrollbarTheme(root, palette.Dark);
+        }
+
+        static void ApplyScrollbarTheme(Control control, bool dark)
+        {
+            if (control == null) return;
+            ScrollThemeState state;
+            if (!ScrollStates.TryGetValue(control, out state))
+            {
+                state = new ScrollThemeState();
+                ScrollStates.Add(control, state);
+                control.HandleCreated += delegate { ApplyWindowScrollbarTheme(control); };
+                control.ControlAdded += delegate(object sender, ControlEventArgs e)
+                {
+                    ApplyScrollbarTheme(e.Control, state.Dark);
+                };
+            }
+            state.Dark = dark;
+            if (control.IsHandleCreated) ApplyWindowScrollbarTheme(control);
+            foreach (Control child in control.Controls) ApplyScrollbarTheme(child, dark);
+        }
+
+        static void ApplyWindowScrollbarTheme(Control control)
+        {
+            try
+            {
+                if (control == null || control.IsDisposed || !control.IsHandleCreated) return;
+                ScrollThemeState state;
+                bool dark = ScrollStates.TryGetValue(control, out state) && state.Dark;
+                SetWindowTheme(control.Handle, dark ? "DarkMode_Explorer" : null, null);
+            }
+            catch { }
+        }
 
         // Ask DWM for a dark title bar on Windows 10 1809+ so dialogs match the
         // palette instead of showing a bright system frame. Older builds reject

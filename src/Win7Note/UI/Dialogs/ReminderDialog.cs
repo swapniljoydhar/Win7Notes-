@@ -20,6 +20,7 @@ namespace Win7Note
         {
             base.OnHandleCreated(e);
             UIHelpers.ApplyTitleBarTheme(this, palette);
+            UIHelpers.ApplyScrollbarTheme(this, palette);
         }
 
         public ReminderDialog(RoutineItem item, DateTime occurrence, bool soundEnabled, NotePalette palette)
@@ -38,9 +39,6 @@ namespace Win7Note
             BackColor = this.palette.Panel;
             ForeColor = this.palette.Text;
             Font = new Font("Segoe UI", 9.5f);
-
-            var accent = new Panel { Dock = DockStyle.Left, Width = 6, BackColor = this.palette.Accent };
-            Controls.Add(accent);
 
             var header = new Label
             {
@@ -104,29 +102,36 @@ namespace Win7Note
             }
 
             var footer = new Panel { Dock = DockStyle.Bottom, Height = 58, BackColor = this.palette.Panel };
+            footer.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                using (var pen = new Pen(this.palette.Border, 1f))
+                    e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0);
+            };
             var buttons = new FlowLayoutPanel
             {
-                Dock = DockStyle.Right,
-                Width = 484,
-                Padding = new Padding(8, 12, 12, 8),
+                Dock = DockStyle.Fill,
+                Padding = new Padding(12, 12, 12, 10),
                 FlowDirection = FlowDirection.RightToLeft,
                 WrapContents = false,
                 BackColor = this.palette.Panel
             };
-            var doneButton = UIHelpers.MakeDialogButton("Done — mark complete", palette, true, true);
+            var startButton = UIHelpers.MakeDialogButton("Start writing", palette, true, true);
+            startButton.Click += delegate { ResultAction = "start"; DialogResult = DialogResult.OK; Close(); };
+            var doneButton = UIHelpers.MakeDialogButton("Mark done", palette, false, true);
             doneButton.Click += delegate { ResultAction = "done"; DialogResult = DialogResult.OK; Close(); };
             var snoozeButton = UIHelpers.MakeDialogButton("Snooze 5 min", palette, false, true);
             snoozeButton.Click += delegate { ResultAction = "snooze"; DialogResult = DialogResult.OK; Close(); };
             var dismissButton = UIHelpers.MakeDialogButton("Dismiss", palette, false, true);
             dismissButton.Click += delegate { ResultAction = "dismiss"; DialogResult = DialogResult.OK; Close(); };
-            var startButton = UIHelpers.MakeDialogButton("Start writing", palette, false, true);
-            startButton.Click += delegate { ResultAction = "start"; DialogResult = DialogResult.OK; Close(); };
+            // Right-to-left flow: the first added button sits at the right edge.
+            buttons.Controls.Add(startButton);
             buttons.Controls.Add(doneButton);
             buttons.Controls.Add(snoozeButton);
             buttons.Controls.Add(dismissButton);
-            buttons.Controls.Add(startButton);
             footer.Controls.Add(buttons);
             Controls.Add(footer);
+            var accent = new Panel { Dock = DockStyle.Left, Width = 6, BackColor = this.palette.Accent };
+            Controls.Add(accent);
             // Enter must never silently mark a routine complete: the safe default is
             // snooze (reversible), and Esc dismisses without touching DoneDates.
             AcceptButton = snoozeButton;

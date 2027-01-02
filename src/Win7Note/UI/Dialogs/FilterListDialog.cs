@@ -91,6 +91,7 @@ namespace Win7Note
         {
             base.OnHandleCreated(e);
             UIHelpers.ApplyTitleBarTheme(this, palette);
+            UIHelpers.ApplyScrollbarTheme(this, palette);
         }
 
         protected abstract void RefreshRows(string query);

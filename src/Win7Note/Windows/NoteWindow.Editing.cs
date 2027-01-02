@@ -589,6 +589,7 @@ namespace Win7Note
             if (floatingBar != null) floatingBar.ApplyPalette(palette);
             SyncBarState();
             ApplyTitleBarTheme();
+            UIHelpers.ApplyScrollbarTheme(this, palette);
             Invalidate(true);
         }
 
@@ -645,6 +646,7 @@ namespace Win7Note
         {
             base.OnHandleCreated(e);
             ApplyTitleBarTheme();
+            UIHelpers.ApplyScrollbarTheme(this, palette);
         }
 
         protected override void WndProc(ref Message m)

@@ -242,7 +242,14 @@ namespace Win7Note
             body.ForeColor = palette.Text;
             footerLabel.ForeColor = palette.Muted;
             gripLabel.ForeColor = palette.Muted;
+            UIHelpers.ApplyScrollbarTheme(this, palette);
             Invalidate(true);
+        }
+
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            UIHelpers.ApplyScrollbarTheme(this, palette);
         }
 
         void ClampToScreen()

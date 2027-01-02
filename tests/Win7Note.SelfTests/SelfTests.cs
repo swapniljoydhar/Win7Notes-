@@ -1735,7 +1735,30 @@ namespace Win7Note
                 using (var editor = new RichTextBox())
                 using (new SpellCheckDialog(editor, new List<SpellingIssue>(), palette)) { }
                 using (new AboutDialog("2.19.0", palette)) { }
-                using (new ReminderDialog(new RoutineItem { Title = "Write" }, DateTime.Today.AddHours(9), false, palette)) { }
+                using (var reminder = new ReminderDialog(new RoutineItem { Title = "Write", Notes = "Three pages before noon." }, DateTime.Today.AddHours(9), false, palette))
+                {
+                    LayoutNow(reminder);
+                    Panel reminderFooter = null;
+                    FlowLayoutPanel reminderButtons = null;
+                    foreach (Control c in reminder.Controls)
+                    {
+                        if (c is Panel && c.Dock == DockStyle.Bottom) reminderFooter = (Panel)c;
+                        foreach (Control child in c.Controls)
+                            if (child is FlowLayoutPanel) reminderButtons = (FlowLayoutPanel)child;
+                    }
+                    Assert(reminderFooter != null && reminderButtons != null, "reminder footer parts missing");
+                    Assert(reminderButtons.Controls.Count == 4, "reminder expected four actions");
+                    foreach (Control b in reminderButtons.Controls)
+                    {
+                        Assert(b.Left >= 0 && b.Right <= reminderButtons.ClientSize.Width, "reminder button clipped: " + b.Text + " bounds=" + b.Bounds + " row=" + reminderButtons.ClientSize);
+                        Assert(b.Top >= 0 && b.Bottom <= reminderButtons.ClientSize.Height, "reminder button clipped vertically: " + b.Text);
+                    }
+                    foreach (Control c in reminder.Controls)
+                    {
+                        if (c is Label)
+                            Assert(c.Bottom <= reminderFooter.Top, "reminder label overlaps the footer: " + c.Text);
+                    }
+                }
                 using (new StickyNoteForm(new StickyNoteItem { Text = "Scratch" }, palette, null, null, null, null, null)) { }
 
                 // Docking order and footer geometry regressions: WinForms docks the

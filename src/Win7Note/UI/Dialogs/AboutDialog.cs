@@ -124,6 +124,7 @@ namespace Win7Note
         {
             base.OnHandleCreated(e);
             UIHelpers.ApplyTitleBarTheme(this, palette);
+            UIHelpers.ApplyScrollbarTheme(this, palette);
         }
 
         protected override void Dispose(bool disposing)
