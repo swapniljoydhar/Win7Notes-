@@ -560,8 +560,7 @@ namespace Win7Note
             if (statusTarget != null) { statusTarget.LinkColor = palette.Accent; statusTarget.ActiveLinkColor = palette.Accent; }
             if (statusSprint != null) { statusSprint.ActiveLinkColor = palette.Accent; }
             UpdateSprintLabel();
-            if (privacyOverlay != null) privacyOverlay.BackColor = palette.Panel;
-            if (privacyMessage != null) privacyMessage.ForeColor = palette.Text;
+            if (privacy != null) privacy.ApplyPalette(palette);
             StyleSprintMenu();
             lightThemeItem.Checked = settings.Theme == "Light";
             darkThemeItem.Checked = settings.Theme == "Dark";

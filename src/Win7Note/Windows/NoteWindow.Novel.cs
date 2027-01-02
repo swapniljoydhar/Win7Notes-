@@ -20,13 +20,10 @@ namespace Win7Note
         Timer sprintTimer;
         readonly SprintSession sprint = new SprintSession();
 
-        Panel privacyOverlay;
-        Label privacyMessage;
-        Bitmap privacySnapshot;
-        bool privacyActive;
+        PrivacyBlurController privacy;
         bool themeRefreshPending;
 
-        internal bool PrivacyActive { get { return privacyActive; } }
+        internal bool PrivacyActive { get { return privacy != null && privacy.IsActive; } }
         internal string SprintStatusText { get { return statusSprint == null ? "" : statusSprint.Text; } }
         internal string TargetStatusText { get { return statusTarget == null ? "" : statusTarget.Text; } }
 
@@ -39,25 +36,8 @@ namespace Win7Note
             InitWritingActivity();
             EnsureReleaseLogLoaded();
 
-            privacyOverlay = new Panel
-            {
-                Visible = false,
-                Location = new Point(0, 0),
-                Size = ClientSize,
-                Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
-                TabStop = false
-            };
-            privacyMessage = new Label
-            {
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleCenter,
-                BackColor = Color.Transparent,
-                Text = "Privacy blur is on\n\nPress H or Esc to return",
-                Font = new Font("Segoe UI", 14f, FontStyle.Bold)
-            };
-            privacyOverlay.Controls.Add(privacyMessage);
-            Controls.Add(privacyOverlay);
-            privacyOverlay.BringToFront();
+            privacy = new PrivacyBlurController(this, palette);
+            privacy.Deactivated += delegate { if (editor != null && editor.CanFocus) editor.Focus(); };
             UpdateSprintLabel();
             UpdateTargetStatus();
         }
@@ -317,85 +297,17 @@ namespace Win7Note
             }
         }
 
+        // Thin wiring to the PrivacyBlurController (UI/PrivacyBlur.cs): the
+        // controller owns the overlay, the snapshot bitmap and the blur math;
+        // the window keeps key handling and refocuses the editor on dismissal.
         void TogglePrivacyBlur()
         {
-            SetPrivacy(!privacyActive);
+            if (privacy != null) privacy.Toggle();
         }
 
         void SetPrivacy(bool on)
         {
-            if (privacyOverlay == null) return;
-            if (on == privacyActive) return;
-            privacyActive = on;
-            if (on)
-            {
-                CapturePrivacySnapshot();
-                privacyOverlay.Bounds = ClientRectangle;
-                privacyOverlay.Visible = true;
-                privacyOverlay.BringToFront();
-                if (privacyMessage != null) privacyMessage.ForeColor = (palette != null) ? palette.Text : Color.Black;
-            }
-            else
-            {
-                privacyOverlay.Visible = false;
-                privacyOverlay.BackgroundImage = null;
-                if (privacySnapshot != null)
-                {
-                    privacySnapshot.Dispose();
-                    privacySnapshot = null;
-                }
-                if (editor != null && editor.CanFocus) editor.Focus();
-            }
-        }
-
-        // Takes a screenshot of the window area, heavily downscales and re-upscales it so no
-        // words remain readable, then shades it and shows that as the overlay background.
-        void CapturePrivacySnapshot()
-        {
-            bool isDark = (palette != null) && palette.Dark;
-            int alpha = isDark ? 150 : 130;
-            Color panelColor = (palette != null) ? palette.Panel : Color.FromArgb(245, 245, 245);
-            Color shade = isDark ? Color.FromArgb(18, 19, 23) : panelColor;
-
-            try
-            {
-                Rectangle bounds = Bounds;
-                if (!Visible || bounds.Width < 8 || bounds.Height < 8) { privacyOverlay.BackgroundImage = null; return; }
-                using (var screen = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb))
-                {
-                    using (Graphics graphics = Graphics.FromImage(screen))
-                        graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size, CopyPixelOperation.SourceCopy);
-                    int smallWidth = Math.Max(1, bounds.Width / 30);
-                    int smallHeight = Math.Max(1, bounds.Height / 30);
-                    using (var tiny = new Bitmap(smallWidth, smallHeight, PixelFormat.Format32bppArgb))
-                    {
-                        using (Graphics small = Graphics.FromImage(tiny))
-                        {
-                            small.InterpolationMode = InterpolationMode.Bilinear;
-                            small.PixelOffsetMode = PixelOffsetMode.Half;
-                            small.DrawImage(screen, new Rectangle(0, 0, smallWidth, smallHeight), 0, 0, bounds.Width, bounds.Height, GraphicsUnit.Pixel);
-                        }
-                        var blurred = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb);
-                        using (Graphics large = Graphics.FromImage(blurred))
-                        {
-                            large.InterpolationMode = InterpolationMode.HighQualityBilinear;
-                            large.PixelOffsetMode = PixelOffsetMode.Half;
-                            large.DrawImage(tiny, new Rectangle(0, 0, bounds.Width, bounds.Height), 0, 0, smallWidth, smallHeight, GraphicsUnit.Pixel);
-                            using (var brush = new SolidBrush(Color.FromArgb(alpha, shade))) large.FillRectangle(brush, 0, 0, bounds.Width, bounds.Height);
-                        }
-                        if (privacySnapshot != null) privacySnapshot.Dispose();
-                        privacySnapshot = blurred;
-                        privacyOverlay.BackgroundImage = privacySnapshot;
-                        privacyOverlay.BackgroundImageLayout = ImageLayout.Stretch;
-                        privacyOverlay.BackColor = isDark ? Color.FromArgb(24, 24, 24) : panelColor;
-                    }
-                }
-            }
-            catch
-            {
-                privacyOverlay.BackgroundImage = null;
-                privacyOverlay.BackColor = isDark ? Color.FromArgb(24, 24, 24) : panelColor;
-            }
+            if (privacy != null) privacy.Set(on);
         }
     }
 }

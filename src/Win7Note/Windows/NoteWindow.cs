@@ -774,7 +774,7 @@ namespace Win7Note
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            if (privacyActive && (keyData == Keys.H || keyData == Keys.Escape))
+            if (PrivacyActive && (keyData == Keys.H || keyData == Keys.Escape))
             {
                 SetPrivacy(false);
                 return true;
@@ -880,7 +880,7 @@ namespace Win7Note
                 if (treeMenu != null) treeMenu.Dispose();
                 if (trayMenu != null) trayMenu.Dispose();
                 if (sprintMenu != null) sprintMenu.Dispose();
-                if (privacySnapshot != null) { privacySnapshot.Dispose(); privacySnapshot = null; }
+                if (privacy != null) { privacy.Dispose(); privacy = null; }
                 if (themedMenuFont != null) { themedMenuFont.Dispose(); themedMenuFont = null; }
                 exitRequested = true;
             }
