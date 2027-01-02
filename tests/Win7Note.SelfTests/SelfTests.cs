@@ -62,6 +62,7 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("Studio: Patreon stats, planner outline, snapshots, export", TestStudioCore),
                 new KeyValuePair<string, Action>("ICS import: Google Calendar export to local routines", TestIcsImport),
                 new KeyValuePair<string, Action>("ICS import hardening: VTIMEZONE, splits, BYSETPOS, quirks", TestIcsImportHardening),
+                new KeyValuePair<string, Action>("ICS writer export: Patreon/Webnovel series, all-day span, commas", TestIcsImportWriterExport),
                 new KeyValuePair<string, Action>("Desktop sticky notes store round trip", TestStickyNotes),
                 new KeyValuePair<string, Action>("Modern neutral theme palettes", TestModernTheme),
                 new KeyValuePair<string, Action>("Themed month view grid and navigation", TestMonthView),
@@ -1274,6 +1275,113 @@ namespace Win7Note
             Assert(again.Added == 0 && again.Updated > 0, "re-import must update by ExternalId (added " + again.Added + ", updated " + again.Updated + ")");
         }
 
+        static void TestIcsImportWriterExport()
+        {
+            // Mirrors the shapes in the author's real Google Calendar export:
+            // Patreon Monday-Friday at 20:00 and Webnovel Tuesday-Thursday at
+            // 21:00 in Asia/Dhaka, a multi-day all-day event without a summary,
+            // an escaped-comma title, a Zoom location and a Bengali summary.
+            string ics = string.Join("\r\n", new[]
+            {
+                "BEGIN:VCALENDAR",
+                "VERSION:2.0",
+                "PRODID:-//Google Inc//Google Calendar 70.9054//EN",
+                "BEGIN:VTIMEZONE",
+                "TZID:Asia/Dhaka",
+                "BEGIN:STANDARD",
+                "DTSTART:19700101T000000",
+                "TZOFFSETFROM:+0600",
+                "TZOFFSETTO:+0600",
+                "END:STANDARD",
+                "END:VTIMEZONE",
+                "BEGIN:VEVENT",
+                "DTSTART;TZID=Asia/Dhaka:20270101T200000",
+                "DTEND;TZID=Asia/Dhaka:20270101T203000",
+                "RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR",
+                "UID:patreon-series@google.com",
+                "DESCRIPTION:Publish 1 chapter on Patreon (Mon-Fri cadence).\\nToday: Ch 001.",
+                "SUMMARY:Patreon Chapter Post",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "DTSTART;TZID=Asia/Dhaka:20270105T210000",
+                "DTEND;TZID=Asia/Dhaka:20270105T213000",
+                "RRULE:FREQ=WEEKLY;BYDAY=TU,WE,TH",
+                "UID:webnovel-series@google.com",
+                "DESCRIPTION:Publish 1 chapter on Webnovel (Tue-Thu cadence).\\nCalculate X = latest Patreon chapter minus current Webnovel chapter.",
+                "SUMMARY:Webnovel Chapter Post",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "DTSTART;VALUE=DATE:20230409",
+                "DTEND;VALUE=DATE:20230425",
+                "UID:allday-span@google.com",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "DTSTART;TZID=Asia/Dhaka:20230409T100000",
+                "DTEND;TZID=Asia/Dhaka:20230409T103000",
+                "UID:comma@google.com",
+                "SUMMARY:2wqqqeruuyaqz\\, ",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "DTSTART;TZID=Asia/Dhaka:20201116T200000",
+                "DTEND;TZID=Asia/Dhaka:20201116T203000",
+                "UID:demo@google.com",
+                "SUMMARY:30 min Instabot Demo",
+                "LOCATION:https://us02web.zoom.us/j/2751333928",
+                "DESCRIPTION:A guided tour of the Instabot platform\\, including features\\, functionality and implementation",
+                "END:VEVENT",
+                "BEGIN:VEVENT",
+                "DTSTART;TZID=Asia/Dhaka:20200811T080000",
+                "DTEND;TZID=Asia/Dhaka:20200811T083000",
+                "UID:bengali@google.com",
+                "SUMMARY:স্যার ২",
+                "END:VEVENT",
+                "END:VCALENDAR"
+            });
+
+            var routines = new List<RoutineItem>();
+            IcsImportResult result = IcsImporter.ImportInto(routines, new[] { ics });
+            Assert(result.Added == 6 && result.Updated == 0 && routines.Count == 6, "writer export import counts wrong: " + result.Added + "/" + result.Updated + "/" + routines.Count);
+            Assert(result.SummaryText().Contains("15-minute reminder"), "missing-alarm default should be reported: " + result.SummaryText());
+
+            RoutineItem patreon = FindRoutine(routines, "patreon-series@google.com");
+            RoutineItem webnovel = FindRoutine(routines, "webnovel-series@google.com");
+            Assert(patreon != null && patreon.Kind == "weekly" && patreon.Title == "Patreon Chapter Post", "Patreon series must map to a native weekly routine");
+            Assert(webnovel != null && webnovel.Kind == "weekly" && webnovel.Title == "Webnovel Chapter Post", "Webnovel series must map to a native weekly routine");
+
+            // The importer keeps the event's wall-clock time (20:00 and 21:00)
+            // and maps BYDAY straight onto the routine's weekly mask.
+            Assert(patreon.DaysMask == 62, "Patreon Mon-Fri mask wrong: " + patreon.DaysMask);
+            Assert(webnovel.DaysMask == 28, "Webnovel Tue-Thu mask wrong: " + webnovel.DaysMask);
+            Assert(patreon.Minutes == 20 * 60, "Patreon start time wrong: " + patreon.Minutes);
+            Assert(webnovel.Minutes == 21 * 60, "Webnovel start time wrong: " + webnovel.Minutes);
+
+            DateTime weekStart = new DateTime(2027, 1, 4); // Monday
+            List<DateTime> pOcc = RoutineSchedule.OccurrencesBetween(patreon, weekStart, weekStart.AddDays(6));
+            List<DateTime> wOcc = RoutineSchedule.OccurrencesBetween(webnovel, weekStart, weekStart.AddDays(6));
+            Assert(pOcc.Count == 5, "Patreon should fire five times in a Mon-Sun week, got " + pOcc.Count);
+            Assert(wOcc.Count == 3, "Webnovel should fire three times in a Mon-Sun week, got " + wOcc.Count);
+            Assert(pOcc[0] == new DateTime(2027, 1, 4, 20, 0, 0) && pOcc[4] == new DateTime(2027, 1, 8, 20, 0, 0), "Patreon fires Monday to Friday at 20:00");
+            Assert(wOcc[0] == new DateTime(2027, 1, 5, 21, 0, 0) && wOcc[2] == new DateTime(2027, 1, 7, 21, 0, 0), "Webnovel fires Tuesday to Thursday at 21:00");
+
+            RoutineItem span = FindRoutine(routines, "allday-span@google.com");
+            Assert(span != null && span.Title == "(Untitled event)" && span.Date == "2023-04-09" && span.Minutes == -1,
+                "all-day multi-day event wrong: " + (span == null ? "missing" : span.Title + " " + span.Date + " " + span.Minutes));
+            Assert(span.Notes.Contains("multi-day event") && span.Notes.Contains("2023"), "multi-day notes missing: " + span.Notes);
+
+            RoutineItem comma = FindRoutine(routines, "comma@google.com");
+            Assert(comma != null && comma.Title == "2wqqqeruuyaqz,", "escaped comma title wrong: " + (comma == null ? "missing" : comma.Title));
+
+            RoutineItem demo = FindRoutine(routines, "demo@google.com");
+            Assert(demo != null && demo.Notes.Contains("Location: https://us02web.zoom.us/j/2751333928"), "Zoom location must land in notes: " + (demo == null ? "missing" : demo.Notes));
+            Assert(demo.Notes.Contains("features, functionality and implementation"), "escaped commas in description must decode: " + demo.Notes);
+
+            RoutineItem bengali = FindRoutine(routines, "bengali@google.com");
+            Assert(bengali != null && bengali.Title == "স্যার ২", "Bengali summary must survive: " + (bengali == null ? "missing" : bengali.Title));
+
+            IcsImportResult again = IcsImporter.ImportInto(routines, new[] { ics });
+            Assert(routines.Count == 6 && again.Added == 0 && again.Updated == 6, "re-importing the export must update, not duplicate");
+        }
+
         static RoutineItem FindRoutine(List<RoutineItem> routines, string externalId)
         {
             foreach (RoutineItem item in routines)
@@ -1832,7 +1940,21 @@ namespace Win7Note
                             Assert(c.Bottom <= reminderFooter.Top, "reminder label overlaps the footer: " + c.Text);
                     }
                 }
-                using (new StickyNoteForm(new StickyNoteItem { Text = "Scratch" }, palette, null, null, null, null, null)) { }
+                using (var sticky = new StickyNoteForm(new StickyNoteItem { Text = "Remember: the clockmaker's bird ticks twice before dawn.", Width = 280, Height = 190 }, palette, null, null, null, null, null))
+                {
+                    LayoutNow(sticky);
+                    Label stickyFooter = null;
+                    Label stickyTitle = null;
+                    foreach (Control child in sticky.Controls)
+                    {
+                        if (child is Label && child.Anchor == (AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right)) stickyFooter = (Label)child;
+                        foreach (Control grand in child.Controls)
+                            if (grand is Label && ((Label)grand).AutoEllipsis) stickyTitle = (Label)grand;
+                    }
+                    Assert(stickyFooter != null && stickyFooter.Text.Contains("drag title bar to move"), "sticky footer hint missing");
+                    Assert(TextRenderer.MeasureText(stickyFooter.Text, stickyFooter.Font).Width <= stickyFooter.Width, "sticky footer hint must fit: " + stickyFooter.Text);
+                    Assert(stickyTitle != null && stickyTitle.Text == "Remember: the clockmaker's bird ticks twice before dawn.", "sticky title must keep the full first line for ellipsis");
+                }
 
                 // Docking order and footer geometry regressions: WinForms docks the
                 // last-added control first, so a late Fill panel buries Top/Fill

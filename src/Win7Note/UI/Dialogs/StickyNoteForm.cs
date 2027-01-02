@@ -115,8 +115,8 @@ namespace Win7Note
             body = new TextBox
             {
                 Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right,
-                Location = new Point(0, 28),
-                Size = new Size(ClientSize.Width, Math.Max(40, ClientSize.Height - 48)),
+                Location = new Point(8, 30),
+                Size = new Size(Math.Max(40, ClientSize.Width - 16), Math.Max(40, ClientSize.Height - 50)),
                 Multiline = true,
                 AcceptsReturn = true,
                 AcceptsTab = true,
@@ -136,6 +136,13 @@ namespace Win7Note
                 RefreshTitle();
                 saveTimer.Stop();
                 saveTimer.Start();
+            };
+            // A text box that receives focus by activation selects everything;
+            // typing then wipes the note. Keep the caret at the end instead.
+            body.Enter += delegate
+            {
+                if (body.TextLength > 0 && body.SelectionStart == 0 && body.SelectionLength == body.TextLength)
+                    body.Select(body.TextLength, 0);
             };
             Controls.Add(body);
 
@@ -196,6 +203,14 @@ namespace Win7Note
             ClampToScreen();
             RefreshTitle();
             UpdateFooter();
+            Shown += delegate
+            {
+                if (body.TextLength > 0 && body.SelectionLength > 0)
+                {
+                    body.SelectionStart = body.TextLength;
+                    body.SelectionLength = 0;
+                }
+            };
         }
 
         Button MakeTitleButton(string glyph, int x)
@@ -373,7 +388,7 @@ namespace Win7Note
             else
             {
                 string first = item.FirstLine();
-                title = first.Length == 0 ? "Sticky note" : (first.Length > 28 ? first.Substring(0, 25) + "…" : first);
+                title = first.Length == 0 ? "Sticky note" : first; // the label ellipsizes to the actual width
             }
             titleLabel.Text = title;
             Text = title;
@@ -392,7 +407,7 @@ namespace Win7Note
             }
             else
             {
-                text += " · drag the title bar to stick me anywhere";
+                text += " · drag title bar to move";
             }
             footerLabel.Text = text;
         }
@@ -401,6 +416,7 @@ namespace Win7Note
         {
             body.Focus();
             body.SelectionStart = body.TextLength;
+            body.SelectionLength = 0;
         }
 
         void HideSticky()
