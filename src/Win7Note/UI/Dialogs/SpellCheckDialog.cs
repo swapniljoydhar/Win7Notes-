@@ -5,7 +5,9 @@ using System.Windows.Forms;
 
 namespace Win7Note
 {
-    public sealed class SpellCheckDialog : Form
+    // Form scaffolding comes from ThemedDialog; this dialog still colours
+    // itself through palette.StyleControls below, as before.
+    public sealed class SpellCheckDialog : ThemedDialog
     {
         readonly RichTextBox editor;
         readonly List<SpellingIssue> issues;
@@ -16,16 +18,12 @@ namespace Win7Note
         int index;
 
         public SpellCheckDialog(RichTextBox editor, List<SpellingIssue> issues, NotePalette palette)
+            : base(palette, "Spelling", new Size(460, 430))
         {
             this.editor = editor;
             this.issues = issues;
-            Text = "Spelling";
-            StartPosition = FormStartPosition.CenterParent;
-            FormBorderStyle = FormBorderStyle.Sizable;
-            MinimumSize = new Size(430, 390);
             Size = new Size(460, 430);
-            ShowInTaskbar = false;
-            Font = new Font("Segoe UI", 9f);
+            MinimumSize = new Size(430, 390);
 
             var caption = new Label { Text = "Not in dictionary:", Dock = DockStyle.Top, Height = 28, Padding = new Padding(0, 8, 0, 0) };
             wordLabel = new Label { Dock = DockStyle.Top, Height = 30, Font = new Font(Font, FontStyle.Bold), ForeColor = palette.Accent };
