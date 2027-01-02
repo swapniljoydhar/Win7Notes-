@@ -462,7 +462,7 @@ namespace Win7Note
                     try
                     {
                         if (!File.Exists(welcomePath))
-                            SessionStore.WriteAtomic(welcomePath, WelcomeNoteText);
+                            AtomicFile.Write(welcomePath, WelcomeNoteText);
                         OpenFile(welcomePath);
                     }
                     catch

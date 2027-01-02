@@ -47,41 +47,11 @@ namespace Win7Note
             JsonFileStore.SaveAtomic(SessionPath(dataDirectory), data);
         }
 
-        // Durable atomic save: write + flush a unique temp file in the same folder, then swap it in.
-        // The previous version is kept as .bak so a failed or corrupt write never destroys data.
+        // Legacy alias — the durable-write primitive now lives in AtomicFile (Core).
+        // Kept so existing callers and tests keep working; new code calls AtomicFile.Write.
         public static void WriteAtomic(string path, string content)
         {
-            string fullPath = Path.GetFullPath(path);
-            string parent = Path.GetDirectoryName(fullPath);
-            if (!string.IsNullOrEmpty(parent)) Directory.CreateDirectory(parent);
-            string temp = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
-            byte[] bytes = new UTF8Encoding(false).GetBytes(content ?? "");
-            try
-            {
-                using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
-                {
-                    stream.Write(bytes, 0, bytes.Length);
-                    stream.Flush(true);
-                }
-                Exception last = null;
-                for (int attempt = 0; attempt < 4; attempt++)
-                {
-                    try
-                    {
-                        if (File.Exists(fullPath)) File.Replace(temp, fullPath, fullPath + ".bak", true);
-                        else File.Move(temp, fullPath);
-                        last = null;
-                        break;
-                    }
-                    catch (IOException ex) { last = ex; System.Threading.Thread.Sleep(25 * (attempt + 1)); }
-                    catch (UnauthorizedAccessException ex) { last = ex; System.Threading.Thread.Sleep(25 * (attempt + 1)); }
-                }
-                if (last != null) throw last;
-            }
-            finally
-            {
-                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
-            }
+            AtomicFile.Write(path, content);
         }
     }
 }

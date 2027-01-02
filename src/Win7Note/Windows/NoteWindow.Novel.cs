@@ -262,7 +262,7 @@ namespace Win7Note
                 string path = UniquePath(directory, Path.GetFileNameWithoutExtension(fileName), ".md");
                 if (!PathSafety.IsWithin(root, path, false)) return;
                 string content = NoteTemplates.WithProjectLink(template.Build(characterName), template.Key);
-                SessionStore.WriteAtomic(path, content);
+                AtomicFile.Write(path, content);
                 if (template.Key == "character-sheet" && !string.IsNullOrEmpty(characterName))
                     LinkCharacterInStoryBible(root, characterName);
                 RefreshTree();
@@ -309,7 +309,7 @@ namespace Win7Note
                 string text = System.IO.File.ReadAllText(bible);
                 string link = "[[" + characterName + "]]";
                 if (text.IndexOf(link, StringComparison.OrdinalIgnoreCase) >= 0) return;
-                SessionStore.WriteAtomic(bible, text.TrimEnd() + "\n- " + link + " — \n");
+                AtomicFile.Write(bible, text.TrimEnd() + "\n- " + link + " — \n");
             }
             catch { }
         }

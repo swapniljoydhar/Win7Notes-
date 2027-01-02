@@ -765,7 +765,7 @@ namespace Win7Note
                 Directory.CreateDirectory(root);
                 string path = UniquePath(root, target, ".md");
                 if (!PathSafety.IsWithin(root, path, false)) return;
-                SessionStore.WriteAtomic(path, "# " + target + "\n\n");
+                AtomicFile.Write(path, "# " + target + "\n\n");
                 RefreshTree();
                 OpenFile(path);
             }

@@ -385,7 +385,7 @@ namespace Win7Note
                     {
                         string path = UniquePath(root, Path.GetFileNameWithoutExtension(safe), ".md");
                         if (!PathSafety.IsWithin(root, path, false)) return;
-                        SessionStore.WriteAtomic(path, "# " + Path.GetFileNameWithoutExtension(safe) + "\n\n");
+                        AtomicFile.Write(path, "# " + Path.GetFileNameWithoutExtension(safe) + "\n\n");
                         RefreshTree();
                         OpenFile(path);
                     }

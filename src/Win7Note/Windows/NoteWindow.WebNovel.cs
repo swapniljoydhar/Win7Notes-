@@ -102,7 +102,7 @@ namespace Win7Note
                 int number = stats.NextChapterNumber;
                 string path = UniquePath(directory, "Chapter " + number, ".md");
                 if (!PathSafety.IsWithin(root, path, false)) return;
-                SessionStore.WriteAtomic(path, NoteTemplates.ChapterPage(number, settings.ChapterWordTarget));
+                AtomicFile.Write(path, NoteTemplates.ChapterPage(number, settings.ChapterWordTarget));
                 RefreshTree();
                 OpenFile(path);
                 ShowStatusMessage("Created Chapter " + number +
@@ -138,7 +138,7 @@ namespace Win7Note
                     }
                 }
                 ManuscriptStats stats = ManuscriptStats.Compute(root);
-                SessionStore.WriteAtomic(path, ManuscriptStats.BuildIndexMarkdown(stats));
+                AtomicFile.Write(path, ManuscriptStats.BuildIndexMarkdown(stats));
                 RefreshTree();
                 OpenFile(path);
                 ShowStatusMessage("Chapter index updated: " + stats.Chapters.Count + " chapters, " + stats.ChapterWords.ToString("N0") + " words.");

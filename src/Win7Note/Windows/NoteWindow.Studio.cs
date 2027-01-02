@@ -100,7 +100,7 @@ namespace Win7Note
             {
                 // Safety first, Scrivener-style: snapshot whatever is about to be replaced.
                 try { Snapshots.Write(root, Path.GetFileNameWithoutExtension(current.Title ?? "Chapter"), current.Text ?? "", DateTime.Now); } catch { }
-                SessionStore.WriteAtomic(chapterPath, snapshotText);
+                AtomicFile.Write(chapterPath, snapshotText);
             }
             catch (Exception ex)
             {
@@ -209,7 +209,7 @@ namespace Win7Note
                         : extension == ".txt"
                             ? ManuscriptExport.BuildPlainText(bookTitle, items)
                             : ManuscriptExport.BuildMarkdown(bookTitle, items);
-                    SessionStore.WriteAtomic(dialog.FileName, content);
+                    AtomicFile.Write(dialog.FileName, content);
                     ShowStatusMessage("Exported " + items.Count + " chapters (" + words.ToString("N0") + " words) to " + Path.GetFileName(dialog.FileName) + ".");
                 }
                 catch (Exception ex)

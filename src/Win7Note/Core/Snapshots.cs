@@ -65,7 +65,7 @@ namespace Win7Note
                 string path = Path.Combine(directory, MakeFileName(title, when.AddSeconds(attempt)));
                 if (!File.Exists(path))
                 {
-                    SessionStore.WriteAtomic(path, text ?? "");
+                    AtomicFile.Write(path, text ?? "");
                     return path;
                 }
             }
@@ -73,7 +73,7 @@ namespace Win7Note
             // Never overwrite an existing snapshot: give this one a unique title suffix
             // (still parseable by TryParseFileName) instead of destroying the writer's copy.
             string unique = Path.Combine(directory, MakeFileName(title + " (" + Guid.NewGuid().ToString("N").Substring(0, 6) + ")", when));
-            SessionStore.WriteAtomic(unique, text ?? "");
+            AtomicFile.Write(unique, text ?? "");
             return unique;
         }
 

@@ -70,7 +70,9 @@ namespace Win7Note
 
         public static void SaveAtomic(string path, object value)
         {
-            SessionStore.WriteAtomic(path, CreateSerializer().Serialize(value));
+            // The generic JSON layer depends on the neutral write primitive,
+            // never on a specific store (this used to call SessionStore.WriteAtomic).
+            AtomicFile.Write(path, CreateSerializer().Serialize(value));
         }
     }
 }

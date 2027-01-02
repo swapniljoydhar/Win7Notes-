@@ -142,7 +142,7 @@ namespace Win7Note
                         return false;
                     }
                 }
-                SessionStore.WriteAtomic(path, document.Text ?? "");
+                AtomicFile.Write(path, document.Text ?? "");
                 document.FilePath = path;
                 document.ScratchTitle = "";
                 document.SavedText = document.Text ?? "";
@@ -457,7 +457,7 @@ namespace Win7Note
                 if (root.Length == 0 || !PathSafety.IsWithin(root, directory, true)) return;
                 string path = UniquePath(directory, "Untitled", ".md");
                 if (!PathSafety.IsWithin(root, path, false)) return;
-                SessionStore.WriteAtomic(path, "# Untitled\n\n");
+                AtomicFile.Write(path, "# Untitled\n\n");
                 RefreshTree();
                 OpenFile(path);
             }
@@ -726,7 +726,7 @@ namespace Win7Note
                 dialog.FileName = Path.GetFileNameWithoutExtension(current.Title) + ".md";
                 if (dialog.ShowDialog(this) == DialogResult.OK)
                 {
-                    try { SessionStore.WriteAtomic(dialog.FileName, current.Text ?? ""); }
+                    try { AtomicFile.Write(dialog.FileName, current.Text ?? ""); }
                     catch (Exception ex) { MessageBox.Show(this, ex.Message, "Export", MessageBoxButtons.OK, MessageBoxIcon.Error); }
                 }
             }
@@ -746,7 +746,7 @@ namespace Win7Note
                     try
                     {
                         string html = SafeMarkdown.ToHtml(current.Text ?? "", current.Title);
-                        SessionStore.WriteAtomic(dialog.FileName, html);
+                        AtomicFile.Write(dialog.FileName, html);
                     }
                     catch (Exception ex) { MessageBox.Show(this, ex.Message, "Export", MessageBoxButtons.OK, MessageBoxIcon.Error); }
                 }
@@ -766,7 +766,7 @@ namespace Win7Note
                         {
                             string safeTitle = string.Join("_", doc.Title.Split(Path.GetInvalidFileNameChars()));
                             string path = UniquePath(dialog.SelectedPath, safeTitle, ".md");
-                            SessionStore.WriteAtomic(path, doc.Text ?? "");
+                            AtomicFile.Write(path, doc.Text ?? "");
                         }
                         MessageBox.Show(this, "Exported " + documents.Count + " notes to " + dialog.SelectedPath, "Export", MessageBoxButtons.OK, MessageBoxIcon.Information);
                     }

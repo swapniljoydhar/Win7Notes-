@@ -223,7 +223,7 @@ namespace Win7Note
                                 string directory = Path.GetDirectoryName(full);
                                 if (!string.IsNullOrEmpty(directory)) Directory.CreateDirectory(directory);
                                 if (!File.Exists(full))
-                                    SessionStore.WriteAtomic(full, RoutineSchedule.LinkedNoteStarter(item, full, occurrence));
+                                    AtomicFile.Write(full, RoutineSchedule.LinkedNoteStarter(item, full, occurrence));
                                 RefreshTree();
                                 OpenFile(full);
                                 ShowStatusMessage("Created linked note " + Path.GetFileName(full) + " from routine \"" + (item.Title ?? "") + "\".");
