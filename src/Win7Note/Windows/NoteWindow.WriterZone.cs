@@ -43,13 +43,21 @@ namespace Win7Note
         string zoneProjectCacheKey;
         string zoneProjectCacheText;
         string zoneRevisionCacheText;
-        DateTime zoneProjectCacheAt = DateTime.MinValue;
+        readonly TtlCache zoneProjectCache = new TtlCache(30);
         bool zoneStoryExists;
         string zoneStoryPath;
         Button zoneNextChapterButton;
         ManuscriptStats zoneStats;
         string zoneStatsRoot;
-        DateTime zoneStatsAt = DateTime.MinValue;
+        readonly TtlCache zoneStatsCache = new TtlCache(30);
+
+        // The zone caches always die together (stats feed the project text).
+        // New zone caches belong in here so no call site can forget one.
+        void InvalidateZoneCaches()
+        {
+            zoneProjectCache.Invalidate();
+            zoneStatsCache.Invalidate();
+        }
         DateTime? zoneNextOccurrence;
         Font zoneAgendaTimeFont;
 
@@ -643,9 +651,8 @@ namespace Win7Note
             string root = PathSafety.NormalizeRoot(settings.NotesFolder);
             string docPath = current == null ? "" : (current.FilePath ?? "");
             string cacheKey = root + "|" + docPath;
-            DateTime now = DateTime.Now;
             if (!force && cacheKey == zoneProjectCacheKey && zoneProjectCacheText != null &&
-                (now - zoneProjectCacheAt).TotalSeconds < 30)
+                zoneProjectCache.IsFresh)
             {
                 zoneProjectText.Text = zoneProjectCacheText;
                 zoneRevisionText.Text = zoneRevisionCacheText;
@@ -658,11 +665,11 @@ namespace Win7Note
             ManuscriptStats stats = null;
             if (rootOk)
             {
-                if (force || zoneStats == null || zoneStatsRoot != root || (now - zoneStatsAt).TotalSeconds >= 30)
+                if (force || zoneStats == null || zoneStatsRoot != root || zoneStatsCache.IsStale)
                 {
                     zoneStats = ManuscriptStats.Compute(root);
                     zoneStatsRoot = root;
-                    zoneStatsAt = now;
+                    zoneStatsCache.Store();
                 }
                 stats = zoneStats;
             }
@@ -708,7 +715,7 @@ namespace Win7Note
             catch { revisionText = "Revision: —"; }
 
             zoneProjectCacheKey = cacheKey;
-            zoneProjectCacheAt = now;
+            zoneProjectCache.Store();
             zoneProjectCacheText = projectText;
             zoneRevisionCacheText = revisionText;
             zoneProjectText.Text = projectText;
@@ -726,7 +733,7 @@ namespace Win7Note
             }
             NoteTemplate template = NoteTemplates.Find("story-bible");
             if (template != null) CreateFromTemplate(template);
-            zoneProjectCacheAt = DateTime.MinValue;
+            zoneProjectCache.Invalidate();
             RefreshWriterZoneProject(true);
         }
 

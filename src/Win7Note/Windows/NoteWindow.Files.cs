@@ -148,8 +148,7 @@ namespace Win7Note
                 document.SavedText = document.Text ?? "";
                 document.Dirty = false;
                 document.LastSavedUtc = DateTime.Now;
-                zoneStatsAt = DateTime.MinValue;
-                zoneProjectCacheAt = DateTime.MinValue;
+                InvalidateZoneCaches();
                 UpdateTabTitle(document);
                 if (IsUnderNotesRoot(path)) RefreshTree();
                 sessionDirty = true;

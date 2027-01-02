@@ -121,8 +121,7 @@ namespace Win7Note
                 editor.SelectionLength = 0;
                 loadingEditor = false;
             }
-            zoneStatsAt = DateTime.MinValue;
-            zoneProjectCacheAt = DateTime.MinValue;
+            InvalidateZoneCaches();
             RefreshToc();
             UpdateTitleAndStatus();
             UpdateBacklinks();

@@ -108,8 +108,7 @@ namespace Win7Note
                 ShowStatusMessage("Created Chapter " + number +
                     (settings.ChapterWordTarget > 0 ? " (~" + settings.ChapterWordTarget.ToString("N0") + "-word target)" : "") +
                     " — happy serializing!");
-                zoneProjectCacheAt = DateTime.MinValue;
-                zoneStatsAt = DateTime.MinValue;
+                InvalidateZoneCaches();
                 RefreshWriterZoneProject(true);
             }
             catch (Exception ex)
@@ -142,8 +141,7 @@ namespace Win7Note
                 RefreshTree();
                 OpenFile(path);
                 ShowStatusMessage("Chapter index updated: " + stats.Chapters.Count + " chapters, " + stats.ChapterWords.ToString("N0") + " words.");
-                zoneProjectCacheAt = DateTime.MinValue;
-                zoneStatsAt = DateTime.MinValue;
+                InvalidateZoneCaches();
                 RefreshWriterZoneProject(true);
             }
             catch (Exception ex)

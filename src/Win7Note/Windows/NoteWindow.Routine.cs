@@ -14,7 +14,7 @@ namespace Win7Note
         Timer routineTimer;
         ReminderDialog activeReminder;
         string nextStatusCacheText = "";
-        DateTime nextStatusCacheAt = DateTime.MinValue;
+        readonly TtlCache nextStatusCache = new TtlCache(30);
 
         void InitRoutines()
         {
@@ -28,7 +28,7 @@ namespace Win7Note
         void PersistRoutines()
         {
             try { RoutineStore.Save(dataDirectory, routines); } catch { }
-            nextStatusCacheAt = DateTime.MinValue;
+            nextStatusCache.Invalidate();
             RefreshWriterZoneAgenda();
         }
 
@@ -44,7 +44,7 @@ namespace Win7Note
                 sessionOccurrence = dialog.SessionOccurrence;
             }
             RefreshWriterZoneAgenda();
-            nextStatusCacheAt = DateTime.MinValue;
+            nextStatusCache.Invalidate();
             UpdateStatus();
             if (sessionToStart != null)
                 StartRoutineSession(sessionToStart, sessionOccurrence, sessionToStart.GoalWords > 0 || sessionToStart.SprintMinutes > 0);
@@ -99,7 +99,7 @@ namespace Win7Note
                     snoozedAlarms[key] = DateTime.Now.AddMinutes(5);
                 }
                 dialog.Dispose();
-                nextStatusCacheAt = DateTime.MinValue;
+                nextStatusCache.Invalidate();
                 UpdateStatus();
                 CheckRoutineAlarms();
             };
@@ -109,9 +109,9 @@ namespace Win7Note
         // Cached (30 s) "next session" readout for the status bar.
         string UpdateNextRoutineStatus(bool force)
         {
-            DateTime now = DateTime.Now;
-            if (!force && nextStatusCacheAt != DateTime.MinValue && (now - nextStatusCacheAt).TotalSeconds < 30)
+            if (!force && nextStatusCache.IsFresh)
                 return nextStatusCacheText;
+            DateTime now = DateTime.Now;
             string text = "";
             if (settings != null && settings.RemindersEnabled)
             {
@@ -121,7 +121,7 @@ namespace Win7Note
                     text = "Next: " + nextItem.Title + " · " + RoutineSchedule.FormatWhen(when.Value, now);
             }
             nextStatusCacheText = text;
-            nextStatusCacheAt = now;
+            nextStatusCache.Store();
             return text;
         }
 
