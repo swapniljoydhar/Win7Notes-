@@ -24,6 +24,7 @@ namespace Win7Note
             FormBorderStyle = FormBorderStyle.Sizable;
             MinimumSize = new Size(430, 390);
             Size = new Size(460, 430);
+            ShowInTaskbar = false;
             Font = new Font("Segoe UI", 9f);
 
             var caption = new Label { Text = "Not in dictionary:", Dock = DockStyle.Top, Height = 28, Padding = new Padding(0, 8, 0, 0) };
@@ -32,12 +33,13 @@ namespace Win7Note
             suggestions.DoubleClick += delegate { Change(); };
 
             var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 76, FlowDirection = FlowDirection.LeftToRight, WrapContents = true };
-            changeButton = MakeButton("Change", delegate { Change(); });
+            changeButton = MakeSpellButton("Change", palette, delegate { Change(); });
             buttons.Controls.Add(changeButton);
-            buttons.Controls.Add(MakeButton("Ignore", delegate { Next(); }));
-            buttons.Controls.Add(MakeButton("Ignore all", delegate { IgnoreCurrent(true); }));
-            buttons.Controls.Add(MakeButton("Add to dictionary", delegate { AddWord(); }));
-            buttons.Controls.Add(MakeButton("Close", delegate { Close(); }));
+            buttons.Controls.Add(MakeSpellButton("Ignore", palette, delegate { Next(); }));
+            buttons.Controls.Add(MakeSpellButton("Ignore all", palette, delegate { IgnoreCurrent(true); }));
+            buttons.Controls.Add(MakeSpellButton("Add to dictionary", palette, delegate { AddWord(); }));
+            var closeButton = MakeSpellButton("Close", palette, delegate { Close(); });
+            buttons.Controls.Add(closeButton);
 
             Controls.Add(suggestions);
             Controls.Add(wordLabel);
@@ -46,12 +48,15 @@ namespace Win7Note
             palette.StyleControls(this);
             wordLabel.ForeColor = palette.Accent;
             AcceptButton = changeButton;
-            CancelButton = buttons.Controls[buttons.Controls.Count - 1] as Button;
+            CancelButton = closeButton;
         }
 
-        Button MakeButton(string text, EventHandler action)
+        // The shared dialog-button factory (same styling as every other dialog);
+        // the margin keeps the flow-panel rhythm this dialog has always used.
+        static Button MakeSpellButton(string text, NotePalette palette, EventHandler action)
         {
-            var button = new Button { Text = text, AutoSize = true, Height = 29, Margin = new Padding(4) };
+            var button = UIHelpers.MakeDialogButton(text, palette, false, true);
+            button.Margin = new Padding(4);
             button.Click += action;
             return button;
         }
