@@ -8,11 +8,10 @@ using System.Text.RegularExpressions;
 namespace Win7Note
 {
     // Inline #tags for the hybrid organization mode. Headings (# Heading) and fenced code are ignored.
+    // Fence and heading detection come from MarkdownText — same rules as the TOC and renderers.
     public static class TagParser
     {
         static readonly Regex InlineTag = new Regex(@"(?<![\p{L}\p{N}_#])#([\p{L}\p{N}_][\p{L}\p{N}_\-/]*)", RegexOptions.Compiled);
-        static readonly Regex HeadingLine = new Regex(@"^ {0,3}#{1,6}(?:[ \t]+|$)", RegexOptions.Compiled);
-        static readonly Regex FenceLine = new Regex(@"^ {0,3}(`{3,}|~{3,})", RegexOptions.Compiled);
         const int MaxTagLength = 48;
 
         public static List<string> ExtractInlineTags(string text)
@@ -26,17 +25,9 @@ namespace Win7Note
             foreach (string raw in text.Split('\n'))
             {
                 string line = raw.TrimEnd('\r');
-                Match fence = FenceLine.Match(line);
-                if (fence.Success)
+                if (inFence)
                 {
-                    string marker = fence.Groups[1].Value;
-                    if (!inFence)
-                    {
-                        inFence = true;
-                        fenceChar = marker[0];
-                        fenceLength = marker.Length;
-                    }
-                    else if (marker[0] == fenceChar && marker.Length >= fenceLength)
+                    if (MarkdownText.TryFenceClose(line, fenceChar, fenceLength))
                     {
                         inFence = false;
                         fenceChar = '\0';
@@ -44,8 +35,16 @@ namespace Win7Note
                     }
                     continue;
                 }
-                if (inFence) continue;
-                if (HeadingLine.IsMatch(line)) continue;
+                char openMarker;
+                int openLength;
+                if (MarkdownText.TryFenceOpen(line, out openMarker, out openLength))
+                {
+                    inFence = true;
+                    fenceChar = openMarker;
+                    fenceLength = openLength;
+                    continue;
+                }
+                if (MarkdownText.HeadingStart.IsMatch(line)) continue;
                 foreach (Match match in InlineTag.Matches(line))
                 {
                     string tag = match.Groups[1].Value;

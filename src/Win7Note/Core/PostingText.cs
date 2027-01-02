@@ -21,23 +21,10 @@ namespace Win7Note
             public string Text;
         }
 
-        static readonly Regex SetextPattern = new Regex(@"^(=+|-+)$", RegexOptions.Compiled);
-        // Rule/scene detection is a hand scanner, not a regex: the old patterns
-        // put \s* on BOTH sides of each repetition, so the whitespace between
-        // markers could be attributed either way — on a hostile "- - - … !"
-        // line the regex backtracked combinatorially and froze the UI.
-        static bool IsRuleOrSceneLine(string trimmed, char marker)
-        {
-            if (string.IsNullOrEmpty(trimmed)) return false;
-            int count = 0;
-            foreach (char c in trimmed)
-            {
-                if (c == marker) count++;
-                else if (c != ' ' && c != '\t') return false;
-            }
-            return count >= 3;
-        }
-        static readonly Regex HeadingPattern = new Regex(@"^\s{0,3}(#{1,6})\s+(.*?)\s*$", RegexOptions.Compiled);
+        // Block constructs come from MarkdownText: the fence scanner now accepts
+        // ~~~ blocks too (they used to fall through as prose), and rule/scene
+        // detection stays the linear-time hand scanner that replaced the old
+        // backtracking regex which froze the UI on hostile "- - - … !" lines.
         static readonly Regex TableSeparatorPattern = new Regex(@"^\|?[\s:\-|]+\|?$", RegexOptions.Compiled);
         static readonly Regex BulletPattern = new Regex(@"^\s*[-*+]\s+(.*)$", RegexOptions.Compiled);
         static readonly Regex OrderedPattern = new Regex(@"^\s*(\d+[.)])\s+(.*)$", RegexOptions.Compiled);
@@ -171,12 +158,14 @@ namespace Win7Note
                 string line = lines[i] ?? "";
                 string trimmed = line.Trim();
 
-                if (trimmed.StartsWith("```"))
+                char fenceMarker;
+                int fenceLength;
+                if (MarkdownText.TryFenceOpen(line, out fenceMarker, out fenceLength))
                 {
                     FlushParagraph(blocks, paraLines);
                     i++;
                     var fence = new List<string>();
-                    while (i < lines.Length && !(lines[i] ?? "").Trim().StartsWith("```"))
+                    while (i < lines.Length && !MarkdownText.TryFenceClose(lines[i] ?? "", fenceMarker, fenceLength))
                     {
                         fence.Add(lines[i] ?? "");
                         i++;
@@ -191,14 +180,15 @@ namespace Win7Note
                     i++;
                     continue;
                 }
-                if (SetextPattern.IsMatch(trimmed))
+                Match setext = MarkdownText.SetextUnderline.Match(trimmed);
+                if (setext.Success)
                 {
                     if (paraLines.Count == 1)
                     {
                         blocks.Add(new Block
                         {
                             Kind = "h",
-                            Level = trimmed.StartsWith("=") ? 1 : 2,
+                            Level = setext.Groups[1].Value[0] == '=' ? 1 : 2,
                             Text = paraLines[0].Trim()
                         });
                         paraLines.Clear();
@@ -210,24 +200,26 @@ namespace Win7Note
                     i++;
                     continue;
                 }
-                if (IsRuleOrSceneLine(trimmed, '*'))
+                if (MarkdownText.IsMarkerLine(trimmed, '*'))
                 {
                     FlushParagraph(blocks, paraLines);
                     blocks.Add(new Block { Kind = "scene", Text = "" });
                     i++;
                     continue;
                 }
-                if (IsRuleOrSceneLine(trimmed, '-') || IsRuleOrSceneLine(trimmed, '*') || IsRuleOrSceneLine(trimmed, '_'))
+                // ('*' was already handled above as a scene break — no need to re-check it.)
+                if (MarkdownText.IsMarkerLine(trimmed, '-') || MarkdownText.IsMarkerLine(trimmed, '_'))
                 {
                     FlushParagraph(blocks, paraLines);
                     i++;
                     continue;
                 }
-                Match heading = HeadingPattern.Match(line);
+                Match heading = MarkdownText.Heading.Match(line);
                 if (heading.Success)
                 {
                     FlushParagraph(blocks, paraLines);
-                    string headingText = Regex.Replace(heading.Groups[2].Value, @"\s+#+\s*$", "").Trim();
+                    // The shared heading regex already strips closing hashes.
+                    string headingText = heading.Groups[2].Value.Trim();
                     blocks.Add(new Block { Kind = "h", Level = heading.Groups[1].Value.Length, Text = headingText });
                     i++;
                     continue;
@@ -324,17 +316,19 @@ namespace Win7Note
             return text;
         }
 
+        // Shared link/wiki/image patterns from MarkdownText — the same tokens the
+        // TOC and preview strippers consume, so flavors cannot drift apart.
         static string StripInlineLinks(string s)
         {
-            s = Regex.Replace(s, @"!\[([^\]]*)\]\([^)]*\)", "$1");
-            s = Regex.Replace(s, @"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", delegate(Match m)
+            s = MarkdownText.MarkdownImage.Replace(s, "$1");
+            s = MarkdownText.WikiLink.Replace(s, delegate(Match m)
             {
                 string shown = m.Groups[2].Value;
                 return !string.IsNullOrEmpty(shown) ? shown : m.Groups[1].Value.Trim();
             });
-            s = Regex.Replace(s, @"\[([^\]]+)\]\(([^)\s]+)(?:\s+""[^""]*"")?\)", "$1");
-            s = Regex.Replace(s, @"<((?:https?://|www\.)[^>\s]+)>", "$1");
-            s = Regex.Replace(s, @"<[^>]+>", "");
+            s = MarkdownText.MarkdownLink.Replace(s, "$1");
+            s = MarkdownText.AutoLink.Replace(s, "$1");
+            s = MarkdownText.HtmlTag.Replace(s, "");
             return s;
         }
 
@@ -374,14 +368,14 @@ namespace Win7Note
         {
             if (string.IsNullOrEmpty(text)) return "";
             string s = text;
-            s = Regex.Replace(s, @"!\[([^\]]*)\]\([^)]*\)", "$1");
-            s = Regex.Replace(s, @"\[\[([^\]|]+)(?:\|([^\]]+))?\]\]", delegate(Match m)
+            s = MarkdownText.MarkdownImage.Replace(s, "$1");
+            s = MarkdownText.WikiLink.Replace(s, delegate(Match m)
             {
                 string shown = m.Groups[2].Value;
                 return !string.IsNullOrEmpty(shown) ? shown : m.Groups[1].Value.Trim();
             });
-            s = Regex.Replace(s, @"\[([^\]]+)\]\(([^)\s]+)(?:\s+""[^""]*"")?\)", "$1 ($2)");
-            s = Regex.Replace(s, @"<((?:https?://|www\.)[^>\s]+)>", "$1");
+            s = MarkdownText.MarkdownLink.Replace(s, "$1 ($2)");
+            s = MarkdownText.AutoLink.Replace(s, "$1");
             s = Regex.Replace(s, @"`+([^`]*)`+", "$1");
             for (int i = 0; i < 2; i++)
             {
@@ -391,7 +385,7 @@ namespace Win7Note
             s = Regex.Replace(s, @"\*([^*]+)\*", "$1");
             s = Regex.Replace(s, @"(?<![\w])_([^_]+)_(?![\w])", "$1");
             s = Regex.Replace(s, @"~~([^~]+)~~", "$1");
-            s = Regex.Replace(s, @"<[^>]+>", "");
+            s = MarkdownText.HtmlTag.Replace(s, "");
             try { s = WebUtility.HtmlDecode(s); } catch { }
             return s;
         }

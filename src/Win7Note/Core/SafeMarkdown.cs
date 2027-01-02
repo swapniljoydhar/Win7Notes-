@@ -11,16 +11,14 @@ namespace Win7Note
     // Safe Markdown -> HTML renderer used by the built-in preview and HTML export.
     // Everything is HTML-encoded first; only vetted inline constructs are re-introduced.
     // Raw HTML, script/style tags, images, event attributes and unsafe URL schemes never survive.
+    // Block constructs (headings, setext, rules, fences) come from MarkdownText —
+    // the linear-time rule scanner also removes the backtracking freeze risk the
+    // old horizontal-rule regex carried on hostile input.
     public static class SafeMarkdown
     {
-        static readonly Regex Heading = new Regex(@"^ {0,3}(#{1,6})[ \t]+(.+?)[ \t]*#*[ \t]*$", RegexOptions.Compiled);
         static readonly Regex UnorderedItem = new Regex(@"^ {0,3}[-*+][ \t]+(.*)$", RegexOptions.Compiled);
         static readonly Regex OrderedItem = new Regex(@"^ {0,3}\d+[.)][ \t]+(.*)$", RegexOptions.Compiled);
         static readonly Regex Quote = new Regex(@"^ {0,3}>[ \t]?(.*)$", RegexOptions.Compiled);
-        static readonly Regex HorizontalRule = new Regex(@"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$", RegexOptions.Compiled);
-        static readonly Regex SetextH1 = new Regex(@"^ {0,3}=+[ \t]*$", RegexOptions.Compiled);
-        static readonly Regex SetextH2 = new Regex(@"^ {0,3}-+[ \t]*$", RegexOptions.Compiled);
-        static readonly Regex Fence = new Regex(@"^ {0,3}(`{3,}|~{3,})", RegexOptions.Compiled);
         static readonly Regex Bold = new Regex(@"\*\*(.+?)\*\*", RegexOptions.Compiled);
         static readonly Regex ItalicStar = new Regex(@"(?<!\*)\*(?!\*)(.+?)(?<!\*)\*(?!\*)", RegexOptions.Compiled);
         static readonly Regex ItalicUnderscore = new Regex(@"(?<![\p{L}\p{N}_])_(?!_)(.+?)(?<!_)_(?![\p{L}\p{N}_])", RegexOptions.Compiled);
@@ -45,30 +43,27 @@ namespace Win7Note
                 for (int index = 0; index < lines.Length; index++)
                 {
                     string line = lines[index];
-                    Match fence = Fence.Match(line);
                     if (inCode)
                     {
-                        if (fence.Success)
+                        if (MarkdownText.TryFenceClose(line, codeChar, codeLength))
                         {
-                            string marker = fence.Groups[1].Value;
-                            if (marker[0] == codeChar && marker.Length >= codeLength && line.Trim().Length == marker.Length)
-                            {
-                                body.Append("<pre><code>").Append(HtmlEncode(code.ToString())).Append("</code></pre>\n");
-                                code.Length = 0;
-                                inCode = false;
-                                continue;
-                            }
+                            body.Append("<pre><code>").Append(HtmlEncode(code.ToString())).Append("</code></pre>\n");
+                            code.Length = 0;
+                            inCode = false;
+                            continue;
                         }
                         code.Append(line).Append('\n');
                         continue;
                     }
-                    if (fence.Success)
+                    char openMarker;
+                    int openLength;
+                    if (MarkdownText.TryFenceOpen(line, out openMarker, out openLength))
                     {
                         FlushParagraph(body, paragraph);
                         CloseList(body, ref listTag);
                         inCode = true;
-                        codeChar = fence.Groups[1].Value[0];
-                        codeLength = fence.Groups[1].Value.Length;
+                        codeChar = openMarker;
+                        codeLength = openLength;
                         code.Length = 0;
                         continue;
                     }
@@ -78,7 +73,7 @@ namespace Win7Note
                         CloseList(body, ref listTag);
                         continue;
                     }
-                    Match heading = Heading.Match(line);
+                    Match heading = MarkdownText.Heading.Match(line);
                     if (heading.Success)
                     {
                         FlushParagraph(body, paragraph);
@@ -89,9 +84,10 @@ namespace Win7Note
                             .Append("</h").Append(level).Append(">\n");
                         continue;
                     }
-                    if (paragraph.Length > 0 && (SetextH1.IsMatch(line) || SetextH2.IsMatch(line)))
+                    Match setext = MarkdownText.SetextUnderline.Match(line);
+                    if (paragraph.Length > 0 && setext.Success)
                     {
-                        int setextLevel = SetextH1.IsMatch(line) ? 1 : 2;
+                        int setextLevel = setext.Groups[1].Value[0] == '=' ? 1 : 2;
                         body.Append("<h").Append(setextLevel).Append(">")
                             .Append(Inline(paragraph.ToString()))
                             .Append("</h").Append(setextLevel).Append(">\n");
@@ -99,7 +95,7 @@ namespace Win7Note
                         CloseList(body, ref listTag);
                         continue;
                     }
-                    if (HorizontalRule.IsMatch(line))
+                    if (MarkdownText.IsHorizontalRule(line))
                     {
                         FlushParagraph(body, paragraph);
                         CloseList(body, ref listTag);

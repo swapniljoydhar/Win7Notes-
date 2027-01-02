@@ -22,31 +22,17 @@ namespace Win7Note
     // Recognises document structure the way Word/Google Docs build their outline:
     // ATX headings (#...), setext headings (Title underlined with === or ---),
     // and standalone novel structure lines ("Part One", "Chapter 12", "Epilogue").
+    // Block constructs (headings, setext, rules, fences) come from MarkdownText so
+    // the outline and the renderers can never disagree about what a document is.
     public static class TocParser
     {
-        static readonly Regex Heading = new Regex(@"^ {0,3}(#{1,6})[ \t]+(.+?)\s*$", RegexOptions.Compiled);
-        static readonly Regex ClosingHashes = new Regex(@"[ \t]+#+[ \t]*$", RegexOptions.Compiled);
-        static readonly Regex SetextUnderline = new Regex(@"^ {0,3}(=+|-+)[ \t]*$", RegexOptions.Compiled);
-        static readonly Regex HorizontalRule = new Regex(@"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$", RegexOptions.Compiled);
         static readonly Regex ChapterLine = new Regex(@"^(part|book|chapter|prologue|epilogue|introduction|conclusion|appendix)\b([^.!?;,:]*)$", RegexOptions.Compiled | RegexOptions.IgnoreCase);
         static readonly Regex ListItem = new Regex(@"^\s*([-*+]\s|\d+[.)]\s)", RegexOptions.Compiled);
 
+        // Shared with the posting-text strippers — one implementation, one result.
         public static string CleanTitle(string raw)
         {
-            if (string.IsNullOrEmpty(raw)) return "";
-            string t = raw.Trim();
-            t = Regex.Replace(t, @"!\[([^\]]*)\]\([^)]*\)", "$1");
-            t = Regex.Replace(t, @"\[([^\]]*)\]\([^)]*\)", "$1");
-            t = Regex.Replace(t, @"\[\[([^\]|]+)(?:\|([^\]]*))?\]\]", delegate(Match m)
-            {
-                string display = m.Groups[2].Success ? m.Groups[2].Value : m.Groups[1].Value;
-                return display.Trim();
-            });
-            t = t.Replace("**", "").Replace("__", "").Replace("~~", "");
-            t = Regex.Replace(t, @"(?<![\p{L}\p{N}_])_|_(?![\p{L}\p{N}_])", "");
-            t = t.Replace("*", "").Replace("`", "");
-            t = Regex.Replace(t, @"\s+", " ");
-            return t.Trim();
+            return MarkdownText.CleanTitle(raw);
         }
 
         public static List<TocEntry> Parse(string text)
@@ -76,35 +62,29 @@ namespace Win7Note
                 int leading = line.Length - trimmedStart.Length;
                 string trimmed = line.Trim();
 
-                if (trimmedStart.Length >= 3 && (trimmedStart[0] == '`' || trimmedStart[0] == '~'))
-                {
-                    char marker = trimmedStart[0];
-                    int markerCount = 0;
-                    while (markerCount < trimmedStart.Length && trimmedStart[markerCount] == marker) markerCount++;
-                    if (markerCount >= 3)
-                    {
-                        if (!inFence)
-                        {
-                            inFence = true;
-                            fenceMarker = marker;
-                            fenceLength = markerCount;
-                        }
-                        else if (marker == fenceMarker && markerCount >= fenceLength)
-                        {
-                            inFence = false;
-                            fenceMarker = '\0';
-                            fenceLength = 0;
-                        }
-                        prevCandidate = false;
-                        prevBlank = false;
-                        prevWasHeadingOrRule = false;
-                        continue;
-                    }
-                }
                 if (inFence)
                 {
+                    if (MarkdownText.TryFenceClose(line, fenceMarker, fenceLength))
+                    {
+                        inFence = false;
+                        fenceMarker = '\0';
+                        fenceLength = 0;
+                    }
                     prevCandidate = false;
                     prevBlank = false;
+                    prevWasHeadingOrRule = false;
+                    continue;
+                }
+                char openMarker;
+                int openLength;
+                if (MarkdownText.TryFenceOpen(line, out openMarker, out openLength))
+                {
+                    inFence = true;
+                    fenceMarker = openMarker;
+                    fenceLength = openLength;
+                    prevCandidate = false;
+                    prevBlank = false;
+                    prevWasHeadingOrRule = false;
                     continue;
                 }
 
@@ -116,7 +96,7 @@ namespace Win7Note
                     continue;
                 }
 
-                Match setext = SetextUnderline.Match(line);
+                Match setext = MarkdownText.SetextUnderline.Match(line);
                 if (setext.Success && prevCandidate && prevText != null)
                 {
                     entries.Add(new TocEntry
@@ -133,10 +113,11 @@ namespace Win7Note
                     continue;
                 }
 
-                Match heading = Heading.Match(line);
+                Match heading = MarkdownText.Heading.Match(line);
                 if (heading.Success)
                 {
-                    string title = CleanTitle(ClosingHashes.Replace(heading.Groups[2].Value, ""));
+                    // The shared heading regex already strips closing hashes ("## T ##" -> "T").
+                    string title = CleanTitle(heading.Groups[2].Value);
                     if (title.Length > 0)
                     {
                         int hashOffset = line.IndexOf('#');
@@ -155,7 +136,7 @@ namespace Win7Note
                     continue;
                 }
 
-                if (HorizontalRule.IsMatch(line))
+                if (MarkdownText.IsHorizontalRule(line))
                 {
                     prevCandidate = false;
                     prevBlank = false;
