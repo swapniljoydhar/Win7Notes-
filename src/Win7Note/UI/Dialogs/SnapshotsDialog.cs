@@ -8,28 +8,19 @@ namespace Win7Note
     // Scrivener-style snapshots for the current chapter: take a point-in-time
     // copy before risky edits, restore any older copy (restoring auto-snapshots
     // the current text first). The caller performs the chosen action.
-    public sealed class SnapshotsDialog : Form
+    // Form scaffolding comes from ThemedDialog.
+    public sealed class SnapshotsDialog : ThemedDialog
     {
-        readonly NotePalette palette;
         readonly ListBox list;
 
         public string ActionType { get; private set; }
         public string SelectedSnapshotPath { get; private set; }
 
         public SnapshotsDialog(string chapterTitle, IList<SnapshotEntry> snapshots, NotePalette palette)
+            : base(palette, "Chapter snapshots", new Size(520, 420), FormBorderStyle.FixedDialog)
         {
-            this.palette = palette ?? NotePalette.Create(false);
-
-            Text = "Chapter snapshots";
-            StartPosition = FormStartPosition.CenterParent;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = false;
             MinimizeBox = false;
-            ShowInTaskbar = false;
-            ClientSize = new Size(520, 420);
-            BackColor = this.palette.Panel;
-            ForeColor = this.palette.Text;
-            Font = new Font("Segoe UI", 9f);
 
             var header = new Panel { Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right, Location = new Point(0, 0), Size = new Size(520, 64), BackColor = this.palette.Panel };
             header.Controls.Add(UIHelpers.MakeDialogTitle(this.palette, "Snapshots — " + (chapterTitle ?? ""), 15f));

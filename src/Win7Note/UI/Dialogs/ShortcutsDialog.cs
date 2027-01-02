@@ -7,7 +7,8 @@ namespace Win7Note
 {
     // Keyboard shortcuts reference (F1) with live filtering, replacing the old
     // wall-of-text MessageBox. Gestures are drawn in the accent color.
-    public sealed class ShortcutsDialog : Form
+    // Form scaffolding comes from ThemedDialog.
+    public sealed class ShortcutsDialog : ThemedDialog
     {
         sealed class ShortcutEntry
         {
@@ -15,7 +16,6 @@ namespace Win7Note
             public string ActionText;
         }
 
-        readonly NotePalette palette;
         readonly ListBox list;
         readonly TextBox filterBox;
         readonly Font gestureFont;
@@ -23,20 +23,11 @@ namespace Win7Note
         readonly List<ShortcutEntry> visible = new List<ShortcutEntry>();
 
         public ShortcutsDialog(NotePalette palette)
+            : base(palette, "Keyboard Shortcuts", new Size(580, 560))
         {
-            this.palette = palette ?? NotePalette.Create(false);
             gestureFont = new Font("Segoe UI", 9f, FontStyle.Bold);
             BuildEntries();
-
-            Text = "Keyboard Shortcuts";
-            StartPosition = FormStartPosition.CenterParent;
-            FormBorderStyle = FormBorderStyle.Sizable;
-            ShowInTaskbar = false;
-            ClientSize = new Size(580, 560);
             MinimumSize = new Size(440, 380);
-            BackColor = this.palette.Panel;
-            ForeColor = this.palette.Text;
-            Font = new Font("Segoe UI", 9f);
             KeyPreview = true;
 
             var header = new Panel { Dock = DockStyle.Top, Height = 64, Padding = new Padding(18, 12, 18, 4), BackColor = this.palette.Panel };
