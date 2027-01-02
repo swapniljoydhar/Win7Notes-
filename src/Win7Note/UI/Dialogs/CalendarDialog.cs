@@ -18,10 +18,12 @@ namespace Win7Note
             public bool Done;
         }
 
+        const string EmptyAgendaText = "Nothing scheduled for this day";
+
         readonly List<RoutineItem> items;
         readonly Action persist;
         readonly string notesRoot;
-        readonly MonthCalendar calendar;
+        readonly MonthView calendar;
         readonly ListBox agenda;
         readonly Label dateLabel;
         readonly Label nextLabel;
@@ -35,7 +37,7 @@ namespace Win7Note
         public DateTime SessionOccurrence { get; private set; }
 
         public CalendarDialog(List<RoutineItem> items, NotePalette palette, Action persist, string notesRoot)
-            : base(palette, "Calendar & Routine", new Size(920, 600))
+            : base(palette, "Calendar & routine", new Size(920, 600))
         {
             this.items = items ?? new List<RoutineItem>();
             this.persist = persist ?? delegate { };
@@ -43,15 +45,17 @@ namespace Win7Note
             titleFont = new Font("Segoe UI", 9.5f, FontStyle.Bold);
             timeFont = new Font("Segoe UI", 9f, FontStyle.Bold);
             smallFont = new Font("Segoe UI", 8f);
-            MinimumSize = new Size(720, 460);
+            MinimumSize = new Size(720, 570);
 
             var header = new Panel { Dock = DockStyle.Top, Height = 62, Padding = new Padding(18, 10, 18, 4), BackColor = this.palette.Panel };
             header.Controls.Add(UIHelpers.MakeDialogTitle(this.palette, "Calendar & routine"));
-            header.Controls.Add(new Label { Text = "Your writing appointments. Bold days have a routine — alarms ring from the tray even when the window is hidden.", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 36) });
-            Controls.Add(header);
+            header.Controls.Add(new Label { Text = "Your writing schedule. Marked days have a routine — alarms ring from the tray even when the window is hidden.", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(18, 36) });
 
+            // Fill goes in first; the header added after it is docked outermost so
+            // the split body starts below the header instead of underneath it.
             var body = new SplitContainer { Dock = DockStyle.Fill, SplitterWidth = 6, FixedPanel = FixedPanel.Panel1, BackColor = this.palette.Panel };
             Controls.Add(body);
+            Controls.Add(header);
             // Min sizes need the panel docked to real bounds; a fresh SplitContainer
             // is 150px wide and ApplyPanel2MinSize re-validates SplitterDistance,
             // which throws while Panel1MinSize cannot fit in 150px.
@@ -59,22 +63,14 @@ namespace Win7Note
             body.Panel2MinSize = 340;
 
             // --- Left: month calendar + actions + presets ---
-            calendar = new MonthCalendar
-            {
-                Dock = DockStyle.Top,
-                MaxSelectionCount = 1,
-                ShowTodayCircle = true,
-                BackColor = this.palette.Editor,
-                ForeColor = this.palette.Text,
-                TitleBackColor = this.palette.Panel,
-                TitleForeColor = this.palette.Text,
-                TrailingForeColor = this.palette.Muted
-            };
-            calendar.DateChanged += delegate { RefreshAgenda(); };
+            calendar = new MonthView(this.palette) { Dock = DockStyle.Top };
+            calendar.SelectedDateChanged += delegate { RefreshAgenda(); };
+            var calendarHost = new Panel { Dock = DockStyle.Top, Height = 258, Padding = new Padding(10, 8, 10, 6), BackColor = this.palette.Panel };
+            calendarHost.Controls.Add(calendar);
 
             var leftButtons = new FlowLayoutPanel { Dock = DockStyle.Top, Height = 38, Padding = new Padding(8, 6, 8, 0), BackColor = this.palette.Panel, WrapContents = false };
             var todayButton = UIHelpers.MakeDialogButton("Today", palette, false, true);
-            todayButton.Click += delegate { calendar.SelectionStart = DateTime.Today; calendar.SetDate(DateTime.Today); RefreshAgenda(); };
+            todayButton.Click += delegate { calendar.SetDate(DateTime.Today); RefreshAgenda(); };
             var newButton = UIHelpers.MakeDialogButton("New routine", palette, true, true);
             newButton.Click += delegate { EditRoutine(null); };
             var importButton = UIHelpers.MakeDialogButton("Import .ics…", palette, false, true);
@@ -84,7 +80,7 @@ namespace Win7Note
             leftButtons.Controls.Add(importButton);
 
             var presetLabel = new Label { Text = "Writer presets:", ForeColor = this.palette.Muted, AutoSize = true, Location = new Point(10, 0) };
-            var presetPanel = new Panel { Dock = DockStyle.Top, Height = 186, Padding = new Padding(8, 4, 8, 6), BackColor = this.palette.Panel };
+            var presetPanel = new Panel { Dock = DockStyle.Top, Height = 162, Padding = new Padding(8, 4, 8, 6), BackColor = this.palette.Panel };
             presetPanel.Controls.Add(presetLabel);
             var presetRow = new FlowLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(0, 22, 0, 0), WrapContents = true, BackColor = this.palette.Panel };
             var morning = UIHelpers.MakeDialogButton("Morning pages", palette, false, true);
@@ -110,7 +106,7 @@ namespace Win7Note
             // panel first so the calendar ends up at the top.
             body.Panel1.Controls.Add(presetPanel);
             body.Panel1.Controls.Add(leftButtons);
-            body.Panel1.Controls.Add(calendar);
+            body.Panel1.Controls.Add(calendarHost);
 
             // --- Right: agenda ---
             var rightHeader = new Panel { Dock = DockStyle.Top, Height = 66, Padding = new Padding(14, 8, 14, 4), BackColor = this.palette.Panel };
@@ -171,12 +167,12 @@ namespace Win7Note
             base.Dispose(disposing);
         }
 
-        DateTime SelectedDate { get { return calendar.SelectionStart.Date; } }
+        DateTime SelectedDate { get { return calendar.SelectedDate.Date; } }
 
         void RefreshBoldDates()
         {
             var dates = new List<DateTime>();
-            DateTime start = calendar.SelectionStart.Date.AddDays(-45);
+            DateTime start = calendar.SelectedDate.Date.AddDays(-45);
             for (int i = 0; i < 110; i++)
             {
                 DateTime day = start.AddDays(i);
@@ -185,7 +181,7 @@ namespace Win7Note
                     if (RoutineSchedule.OccursOnIgnoringEnabled(item, day)) { dates.Add(day); break; }
                 }
             }
-            calendar.BoldedDates = dates.ToArray();
+            calendar.MarkedDates = dates.ToArray();
         }
 
         void RefreshAgenda()
@@ -215,7 +211,7 @@ namespace Win7Note
             agenda.BeginUpdate();
             agenda.Items.Clear();
             foreach (AgendaRow row in rows) agenda.Items.Add(row);
-            if (rows.Count == 0) agenda.Items.Add("(nothing scheduled — add a routine on the left)");
+            if (rows.Count == 0) agenda.Items.Add(EmptyAgendaText);
             agenda.EndUpdate();
             agenda.Invalidate();
         }
@@ -301,9 +297,12 @@ namespace Win7Note
                 e.Graphics.FillRectangle(brush, e.Bounds);
             if (e.Index >= rows.Count)
             {
-                TextRenderer.DrawText(e.Graphics, "(nothing scheduled — add a routine on the left)", smallFont,
-                    new Rectangle(e.Bounds.X + 14, e.Bounds.Y, e.Bounds.Width - 20, e.Bounds.Height),
-                    palette.Muted, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
+                TextRenderer.DrawText(e.Graphics, EmptyAgendaText, Font,
+                    new Rectangle(e.Bounds.X + 16, e.Bounds.Y + 4, e.Bounds.Width - 24, 16),
+                    palette.Muted, TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+                TextRenderer.DrawText(e.Graphics, "Pick another day, or add a routine on the left", smallFont,
+                    new Rectangle(e.Bounds.X + 16, e.Bounds.Y + 20, e.Bounds.Width - 24, 14),
+                    palette.Muted, TextFormatFlags.Left | TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
                 return;
             }
             AgendaRow row = rows[e.Index];

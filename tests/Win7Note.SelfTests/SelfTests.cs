@@ -6,6 +6,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Drawing;
+using System.Globalization;
 using System.Windows.Forms;
 
 namespace Win7Note
@@ -63,6 +64,7 @@ namespace Win7Note
                 new KeyValuePair<string, Action>("ICS import hardening: VTIMEZONE, splits, BYSETPOS, quirks", TestIcsImportHardening),
                 new KeyValuePair<string, Action>("Desktop sticky notes store round trip", TestStickyNotes),
                 new KeyValuePair<string, Action>("Modern neutral theme palettes", TestModernTheme),
+                new KeyValuePair<string, Action>("Themed month view grid and navigation", TestMonthView),
                 new KeyValuePair<string, Action>("Image attachments: save, reference, resolve", TestImageAttachments),
                 new KeyValuePair<string, Action>("Markdown link-at-caret parsing", TestMarkdownLinks),
                 new KeyValuePair<string, Action>("Hostile inputs: XSS, traversal, floods, bad dates", TestHostileInputs),
@@ -1706,6 +1708,63 @@ namespace Win7Note
         // Every dialog must survive construction with real layout bounds: a
         // SplitContainer whose min sizes exceed its pre-dock width throws in
         // ApplyPanel2MinSize (CalendarDialog shipped that crash once).
+        static void TestMonthView()
+        {
+            using (var view = new MonthView(NotePalette.Create(false)))
+            {
+                view.SelectedDate = new DateTime(2000, 1, 1);
+                var events = new List<DateTime>();
+                view.SelectedDateChanged += delegate { events.Add(view.SelectedDate); };
+                view.SetDate(new DateTime(2027, 1, 15, 18, 30, 0));
+                Assert(view.SelectedDate == new DateTime(2027, 1, 15), "month view normalises selection to a date");
+                Assert(view.DisplayedMonth == new DateTime(2027, 1, 1), "month view shows the selected month");
+                Assert(events.Count == 1 && events[0] == new DateTime(2027, 1, 15), "month view raises selection change once");
+                view.SetDate(new DateTime(2027, 1, 15));
+                Assert(events.Count == 1, "same-day selection must not raise again");
+                view.NextMonth();
+                Assert(view.DisplayedMonth == new DateTime(2027, 2, 1), "next month");
+                Assert(view.SelectedDate == new DateTime(2027, 1, 15) && events.Count == 1, "browsing months must not change selection");
+                view.PreviousMonth();
+                view.PreviousMonth();
+                Assert(view.DisplayedMonth == new DateTime(2026, 12, 1), "previous month across year boundary");
+                view.SetDate(new DateTime(2026, 8, 3));
+                Assert(view.DisplayedMonth == new DateTime(2026, 8, 1), "SetDate brings month into view");
+
+                view.SetDate(new DateTime(2027, 1, 1));
+                DayOfWeek firstDow = CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek;
+                Assert(view.CellDate(0, 0).DayOfWeek == firstDow, "grid starts on the first day of the week");
+                Assert(view.CellDate(0, 0) <= new DateTime(2027, 1, 1) && view.CellDate(0, 0) > new DateTime(2026, 12, 18), "grid leading days");
+                Assert(view.CellDate(6, 5) == view.CellDate(0, 0).AddDays(41), "grid has 42 consecutive days");
+                bool sawFirst = false, sawLast = false;
+                for (int row = 0; row < 6; row++)
+                {
+                    for (int col = 0; col < 7; col++)
+                    {
+                        DateTime day = view.CellDate(col, row);
+                        if (day == new DateTime(2027, 1, 1)) sawFirst = true;
+                        if (day == new DateTime(2027, 1, 31)) sawLast = true;
+                    }
+                }
+                Assert(sawFirst && sawLast, "grid covers first and last day of the month");
+
+                view.MarkedDates = new[] { new DateTime(2027, 1, 5, 20, 0, 0), new DateTime(2027, 1, 5) };
+                Assert(view.MarkedDates.Length == 1 && view.MarkedDates[0] == new DateTime(2027, 1, 5), "marked dates dedupe and normalise");
+            }
+        }
+
+        static T FindDescendant<T>(Control root) where T : Control
+        {
+            if (root == null) return null;
+            foreach (Control child in root.Controls)
+            {
+                T match = child as T;
+                if (match != null) return match;
+                match = FindDescendant<T>(child);
+                if (match != null) return match;
+            }
+            return null;
+        }
+
         static void TestDialogConstruction()
         {
             string root = TempDirectory("dialogs");
@@ -1715,6 +1774,7 @@ namespace Win7Note
                 NotePalette palette = NotePalette.Create(false);
                 using (var dialog = new CalendarDialog(new List<RoutineItem>(), palette, null, root))
                 {
+                    LayoutNow(dialog);
                     bool sawSplit = false;
                     foreach (Control control in dialog.Controls)
                     {
@@ -1726,6 +1786,19 @@ namespace Win7Note
                         Assert(split.SplitterDistance >= split.Panel1MinSize && split.SplitterDistance <= split.Width - split.Panel2MinSize, "calendar splitter distance out of range: " + split.SplitterDistance);
                     }
                     Assert(sawSplit, "calendar body split missing");
+                    Panel calendarHeader = null;
+                    SplitContainer calendarBody = null;
+                    foreach (Control c in dialog.Controls)
+                    {
+                        if (c is Panel && c.Dock == DockStyle.Top) calendarHeader = (Panel)c;
+                        if (c is SplitContainer) calendarBody = (SplitContainer)c;
+                    }
+                    Assert(calendarHeader != null && calendarBody != null, "calendar header or body missing");
+                    Assert(calendarBody.Top >= calendarHeader.Bottom, "calendar body must start below the header: " + calendarBody.Top + " < " + calendarHeader.Bottom);
+                    Assert(calendarBody.Bottom <= dialog.ClientSize.Height, "calendar body runs past the client area");
+                    MonthView month = FindDescendant<MonthView>(dialog);
+                    Assert(month != null, "calendar month view missing");
+                    Assert(month.Width >= 280 && month.Height >= 220, "calendar month view too small: " + month.Size);
                 }
                 using (new ShortcutsDialog(palette)) { }
                 using (var dialog = new QuickOpenDialog(root, palette)) { }
