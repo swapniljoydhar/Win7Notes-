@@ -22,9 +22,25 @@ namespace Win7Note
                 if (item.Visible) ShowSticky(item);
         }
 
+        bool stickySaveFailed;
+
         void PersistStickies()
         {
-            try { StickyNoteStore.Save(dataDirectory, stickies); } catch { }
+            try
+            {
+                StickyNoteStore.Save(dataDirectory, stickies);
+                stickySaveFailed = false;
+            }
+            catch (Exception ex)
+            {
+                // Never fail silently: stickies are the user's pinned text —
+                // warn once per failure episode, not on every change.
+                if (!stickySaveFailed)
+                {
+                    stickySaveFailed = true;
+                    ShowStatusMessage("Could not save sticky notes: " + ex.Message + " — changes will be lost when Win7Note closes.");
+                }
+            }
         }
 
         void PersistStickyItem(StickyNoteItem item)

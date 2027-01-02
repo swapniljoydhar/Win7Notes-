@@ -25,9 +25,26 @@ namespace Win7Note
             RefreshWriterZoneAgenda();
         }
 
+        bool routineSaveFailed;
+
         void PersistRoutines()
         {
-            try { RoutineStore.Save(dataDirectory, routines); } catch { }
+            try
+            {
+                RoutineStore.Save(dataDirectory, routines);
+                routineSaveFailed = false;
+            }
+            catch (Exception ex)
+            {
+                // Never fail silently: routines are the user's schedule — a save
+                // that cannot land must be visible, or the calendar lies after
+                // restart. Warn once per failure episode, not on every change.
+                if (!routineSaveFailed)
+                {
+                    routineSaveFailed = true;
+                    ShowStatusMessage("Could not save routines: " + ex.Message + " — changes will be lost when Win7Note closes.");
+                }
+            }
             nextStatusCache.Invalidate();
             RefreshWriterZoneAgenda();
         }
