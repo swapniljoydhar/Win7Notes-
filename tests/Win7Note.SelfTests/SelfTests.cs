@@ -150,10 +150,18 @@ namespace Win7Note
 
         static void TestMatchNavigation()
         {
-            Assert(NoteWindow.AdvanceMatchIndex(-1, 3, false, true) == 0, "First forward find must select first match");
-            Assert(NoteWindow.AdvanceMatchIndex(-1, 3, true, true) == 2, "First backward find must select last match");
-            Assert(NoteWindow.AdvanceMatchIndex(0, 3, false, false) == 1, "Forward navigation did not advance");
-            Assert(NoteWindow.AdvanceMatchIndex(0, 3, true, false) == 2, "Backward navigation did not wrap");
+            Assert(SearchMatchState.AdvanceMatchIndex(-1, 3, false, true) == 0, "First forward find must select first match");
+            Assert(SearchMatchState.AdvanceMatchIndex(-1, 3, true, true) == 2, "First backward find must select last match");
+            Assert(SearchMatchState.AdvanceMatchIndex(0, 3, false, false) == 1, "Forward navigation did not advance");
+            Assert(SearchMatchState.AdvanceMatchIndex(0, 3, true, false) == 2, "Backward navigation did not wrap");
+            var matches = new SearchMatchState();
+            matches.Rebuild("one two one", "one", false);
+            Assert(matches.Count == 2 && matches.PositionAt(0) == 0 && matches.PositionAt(1) == 8, "Rebuild scans all match positions");
+            Assert(matches.IndexOf(8) == 1, "IndexOf finds a match position");
+            matches.SetCurrent(1);
+            Assert(matches.CurrentIndex == 1, "SetCurrent records the selection");
+            matches.Clear();
+            Assert(matches.Count == 0 && matches.CurrentIndex == -1, "Clear resets the state");
         }
 
         static void TestReplaceAll()

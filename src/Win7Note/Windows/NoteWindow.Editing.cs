@@ -178,7 +178,7 @@ namespace Win7Note
                 return;
             }
             HighlightAllMatches(query, matchCase);
-            currentSearchMatchIndex = searchMatchPositions.IndexOf(next);
+            searchMatches.SetCurrent(searchMatches.IndexOf(next));
             SelectCurrentMatch();
         }
 
@@ -792,42 +792,26 @@ namespace Win7Note
             return null;
         }
 
+        // Thin wiring to SearchMatchState (Core): the state owns the positions
+        // and the navigation maths; this keeps the editor, query box and the
+        // status label in sync with it.
         void InvalidateSearchMatches()
         {
-            searchMatchPositions.Clear();
-            currentSearchMatchIndex = -1;
+            searchMatches.Clear();
         }
 
         void HighlightAllMatches(string query, bool matchCase)
         {
-            searchMatchPositions.Clear();
-            if (string.IsNullOrEmpty(query) || editor.TextLength == 0)
-            {
-                findStatus.Text = "";
-                currentSearchMatchIndex = -1;
-                return;
-            }
-            StringComparison comp = matchCase ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
-            int pos = 0;
-            while ((pos = editor.Text.IndexOf(query, pos, comp)) >= 0)
-            {
-                searchMatchPositions.Add(pos);
-                pos += query.Length;
-            }
-            if (searchMatchPositions.Count > 0)
-            {
-                findStatus.Text = searchMatchPositions.Count + " matches";
-            }
-            else
-            {
-                findStatus.Text = "No matches";
-            }
+            searchMatches.Rebuild(editor.Text, query, matchCase);
+            if (string.IsNullOrEmpty(query) || editor.TextLength == 0) findStatus.Text = "";
+            else if (searchMatches.Count > 0) findStatus.Text = searchMatches.Count + " matches";
+            else findStatus.Text = "No matches";
         }
 
         void SelectCurrentMatch()
         {
-            if (currentSearchMatchIndex < 0 || currentSearchMatchIndex >= searchMatchPositions.Count) return;
-            int pos = searchMatchPositions[currentSearchMatchIndex];
+            int pos = searchMatches.PositionAt(searchMatches.CurrentIndex);
+            if (pos < 0) return;
             int len = findBox != null ? findBox.Text.Length : 0;
             editor.Select(pos, len);
             editor.ScrollToCaret();
@@ -837,18 +821,11 @@ namespace Win7Note
         {
             if (findBox == null || string.IsNullOrEmpty(findBox.Text)) { ShowFind(false); return; }
             string query = findBox.Text;
-            bool rebuilt = searchMatchPositions.Count == 0;
+            bool rebuilt = searchMatches.Count == 0;
             if (rebuilt) HighlightAllMatches(query, matchCaseBox != null && matchCaseBox.Checked);
-            if (searchMatchPositions.Count == 0) { findStatus.Text = "Not found"; return; }
-            currentSearchMatchIndex = AdvanceMatchIndex(currentSearchMatchIndex, searchMatchPositions.Count, backwards, rebuilt);
+            if (searchMatches.Count == 0) { findStatus.Text = "Not found"; return; }
+            searchMatches.SetCurrent(SearchMatchState.AdvanceMatchIndex(searchMatches.CurrentIndex, searchMatches.Count, backwards, rebuilt));
             SelectCurrentMatch();
-        }
-
-        internal static int AdvanceMatchIndex(int current, int count, bool backwards, bool rebuilt)
-        {
-            if (count <= 0) return -1;
-            if (rebuilt) current = backwards ? 0 : -1;
-            return backwards ? (current - 1 + count) % count : (current + 1) % count;
         }
     }
 }

@@ -101,8 +101,7 @@ namespace Win7Note
         int untitledCounter = 1;
 
         // Polish features
-        List<int> searchMatchPositions = new List<int>();
-        int currentSearchMatchIndex = -1;
+        readonly SearchMatchState searchMatches = new SearchMatchState();
         ToolStripMenuItem recentFilesMenu;
         ToolStripMenuItem exportMenu;
         FormWindowState preZenWindowState = FormWindowState.Normal;
